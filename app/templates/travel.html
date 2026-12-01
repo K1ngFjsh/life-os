@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}旅行{% endblock %}
+{% block content %}
+<h1>旅行</h1>
+{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
+<section class="card stack">
+  <h2>新建行程</h2>
+  <form class="stack" method="post" action="/travel/trips">
+    {{ csrf_field(request) }}
+    <label class="field">行程名称<input name="title" maxlength="160" required></label>
+    <div class="grid">
+      <label class="field">出发日期<input type="date" name="start_date" required></label>
+      <label class="field">结束日期<input type="date" name="end_date" required></label>
+    </div>
+    <button class="button" type="submit">创建行程</button>
+  </form>
+</section>
+<section class="stack">
+  <h2>行程安排</h2>
+  {% for trip in trips %}
+  <article class="card stack">
+    <h3>{{ trip.title }}</h3><p>{{ trip.start_date }} 至 {{ trip.end_date }}</p>
+    {% if trip.stops %}
+    <ol>{% for stop in trip.stops %}<li>{{ stop.name_zh or stop.name_en }} · {{ stop.country_iso2 }}</li>{% endfor %}</ol>
+    {% else %}<p class="muted">还没有停靠站。</p>{% endif %}
+    <form class="stack" method="post" action="/travel/trips/{{ trip.id }}/stops">
+      {{ csrf_field(request) }}
+      <div class="grid">
+        <label class="field">城市名称<input name="city" maxlength="120" required></label>
+        <label class="field">国家或地区代码（两位英文字母）<input name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+      </div>
+      <button class="button" type="submit">添加停靠站</button>
+    </form>
+  </article>
+  {% else %}<p class="card muted">还没有行程。创建后可以手动添加停靠站。</p>{% endfor %}
+</section>
+{% endblock %}

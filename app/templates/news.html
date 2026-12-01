@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title if item else '新闻' }}{% endblock %}
+{% block content %}
+{% if item %}
+<a href="/news">返回新闻列表</a>
+<article class="card stack">
+  <h1>{{ item.title }}</h1>
+  <p class="muted">{{ item.source }}{% if item.published_at %} · {{ item.published_at[:10] }}{% endif %}</p>
+  {% for paragraph in item.summary.splitlines() %}{% if paragraph %}<p>{{ paragraph }}</p>{% endif %}{% endfor %}
+  {% if item.analysis %}<h2>分析</h2><p>{{ item.analysis }}</p>{% endif %}
+</article>
+{% else %}
+<h1>新闻</h1>
+{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
+<section class="card stack">
+  <form class="stack" method="get" action="/news">
+    <label class="field">搜索本地新闻<input name="q" type="search" maxlength="180" value="{{ q }}"></label>
+    <button class="button" type="submit">搜索</button>
+  </form>
+  {% if q %}<a href="/news">查看全部新闻</a>{% endif %}
+  {% for entry in items %}
+    <article><h2><a href="/news/items/{{ entry.id | urlencode }}">{{ entry.title }}</a></h2>
+      <p class="muted">{{ entry.source }}{% if entry.published_at %} · {{ entry.published_at[:10] }}{% endif %}</p></article>
+  {% else %}<p class="muted">{{ '没有匹配的新闻。' if q else '还没有新闻。可以在下方撰写第一条。' }}</p>{% endfor %}
+</section>
+<section class="card stack">
+  <h2>撰写新闻</h2>
+  <form class="stack" method="post" action="/news/items">
+    {{ csrf_field(request) }}
+    <label class="field">标题<input name="title" maxlength="180" required></label>
+    <label class="field">正文<textarea name="summary" rows="5" maxlength="10000" required></textarea></label>
+    <button class="button" type="submit">保存新闻</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,188 @@
+"""Create or open a dedicated, versioned LIFE-OS instance directory."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import secrets
+import sqlite3
+import tempfile
+from contextlib import closing
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+APP = Path(__file__).resolve().parent
+MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
+APPLICATION_ID = 0x4C4F5331
+FORMAT = 1
+SQLITE_FILE = "space.sqlite3"
+CLAIM_FILE = "setup-key.txt"
+AUTH_SCHEMA = """
+CREATE TABLE instance_info (
+    id INTEGER PRIMARY KEY CHECK(id = 1), mode TEXT NOT NULL, identifier TEXT NOT NULL,
+    csrf_key BLOB NOT NULL, claim_digest TEXT
+);
+CREATE TABLE instance_owner (
+    id INTEGER PRIMARY KEY CHECK(id = 1), username TEXT NOT NULL,
+    salt BLOB NOT NULL, iterations INTEGER NOT NULL, password_hash BLOB NOT NULL
+);
+CREATE TABLE instance_sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+"""
+
+
+class InstanceError(ValueError):
+    """The selected directory cannot safely serve this instance."""
+
+
+@dataclass(frozen=True)
+class Instance:
+    database: Path
+    mode: str
+    port: int
+    identifier: str
+    csrf_key: bytes = field(repr=False)
+    public_origin: str | None = None
+
+    @property
+    def claim_file(self) -> Path:
+        return self.database.parent / CLAIM_FILE
+
+    @property
+    def url(self) -> str:
+        return self.public_origin or f"http://127.0.0.1:{self.port}"
+
+
+def _https_origin(value: str | None, mode: str) -> str | None:
+    if value is None:
+        return None
+    if mode != "private":
+        raise InstanceError("演示只接受本机连接。")
+    try:
+        address = urlsplit(value)
+        port = address.port
+    except ValueError as error:
+        raise InstanceError("请输入有效的 HTTPS 域名和端口。") from error
+    host = address.hostname or ""
+    valid_names = all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name)
+                      for name in host.split("."))
+    if (address.scheme != "https" or address.path not in {"", "/"} or address.query
+            or address.fragment or address.username is not None or address.password is not None
+            or not valid_names or len(host) > 253 or port == 0
+            or not re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]+)?", address.netloc)
+            or not value.isascii() or any(ord(ch) <= 32 for ch in value)):
+        raise InstanceError("请输入单一的 HTTPS 来源。可含端口，不含用户名、路径或参数。")
+    return "https://" + host + (f":{port}" if port and port != 443 else "")
+
+
+def local_path(value: str | Path) -> Path:
+    """Validate the original path components, then return a local path outside the source tree."""
+    raw = os.fspath(value)
+    supplied = Path(raw)
+    if not raw or raw.startswith(("\\\\", "//")) or (supplied.anchor and not supplied.is_absolute()):
+        raise InstanceError("Choose a fully specified local path or a relative path.")
+    candidate = supplied if supplied.is_absolute() else Path.cwd() / supplied
+    if str(candidate).startswith(("\\\\", "//")):
+        raise InstanceError("Choose a local path.")
+
+    # Inspect links before a later parent component can hide them. A lexical
+    # normalization of alias/../child would discard the alias without checking it.
+    current = Path(candidate.anchor)
+    for part in candidate.parts[1:]:
+        if part == "..":
+            current = current.parent
+            continue
+        current = current / part
+        if current.is_symlink() or current.is_junction():
+            raise InstanceError("Instance paths must use ordinary local directories.")
+
+    canonical = current.resolve(strict=False)
+    if str(canonical).startswith(("\\\\", "//")) or canonical.is_relative_to(APP.parent.resolve()):
+        raise InstanceError("Choose a local data directory outside the source tree.")
+    return canonical
+
+
+def _check_storage(storage: Path) -> None:
+    allowed = {SQLITE_FILE, CLAIM_FILE, SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
+    if storage.is_symlink() or storage.is_junction() or not storage.is_dir():
+        raise InstanceError("The instance storage directory is invalid.")
+    for path in storage.iterdir():
+        if (path.name not in allowed or path.is_symlink() or path.is_junction()
+                or not path.is_file() or path.stat().st_nlink != 1):
+            raise InstanceError("The storage directory contains an unrecognized file.")
+
+
+def _initialize(storage: Path, mode: str) -> None:
+    database = storage / SQLITE_FILE
+    with database.open("xb"):
+        pass
+    database.chmod(0o600)
+    with closing(sqlite3.connect(database)) as conn:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        schemas = [APP / "core" / "schema.sql"]
+        schemas.extend(APP / "modules" / module / "schema.sql" for module in MODULES)
+        ddl = "\n".join(path.read_text(encoding="utf-8") for path in schemas)
+        claim = secrets.token_urlsafe(32) if mode == "private" else ""
+        digest = hashlib.sha256(claim.encode("ascii")).hexdigest() if claim else None
+        with conn:
+            conn.executescript("BEGIN IMMEDIATE;\n" + AUTH_SCHEMA + ddl)
+            conn.execute(f"PRAGMA application_id = {APPLICATION_ID}")
+            conn.execute(f"PRAGMA user_version = {FORMAT}")
+            conn.execute("INSERT INTO instance_info VALUES (1, ?, ?, ?, ?)",
+                         (mode, secrets.token_hex(12), secrets.token_bytes(32), digest))
+            if mode == "demo":
+                from app.demo_data import seed_demo
+                seed_demo(conn)
+        if claim:
+            fd = os.open(storage / CLAIM_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="ascii") as handle:
+                handle.write(claim + "\n")
+
+
+def _open_existing(storage: Path, mode: str, port: int, public_origin: str | None) -> Instance:
+    _check_storage(storage)
+    database = storage / SQLITE_FILE
+    if not database.is_file():
+        raise InstanceError("This directory has no LIFE-OS database.")
+    # Initialization publishes a closed, checkpointed database. Its identity fields
+    # are immutable; inspect only that file before opening it for normal writes.
+    try:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
+            if (conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
+                    or conn.execute("PRAGMA user_version").fetchone()[0] != FORMAT):
+                raise InstanceError("Unrecognized database or unsupported instance format.")
+            row = conn.execute("SELECT mode, identifier, csrf_key FROM instance_info WHERE id=1").fetchone()
+    except sqlite3.DatabaseError as error:
+        raise InstanceError("The selected database is not a supported LIFE-OS instance.") from error
+    if row is None or row[0] != mode:
+        raise InstanceError("This instance belongs to a different mode.")
+    if (not isinstance(row[1], str) or len(row[1]) != 24
+            or not all(ch in "0123456789abcdef" for ch in row[1])
+            or not isinstance(row[2], bytes) or len(row[2]) != 32):
+        raise InstanceError("Invalid instance identity.")
+    return Instance(database, mode, port, row[1], row[2], public_origin)
+
+
+def open_instance(data_dir: str | Path, mode: str, *, port: int = 8000,
+                  public_origin: str | None = None) -> Instance:
+    if mode not in {"private", "demo"} or not 1 <= port <= 65535:
+        raise InstanceError("Use demo or private mode and a valid TCP port.")
+    public_origin = _https_origin(public_origin, mode)
+    root = local_path(data_dir)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    storage = root / "instance"
+    entries = list(root.iterdir())
+    if entries == [storage]:
+        return _open_existing(storage, mode, port, public_origin)
+    if entries:
+        raise InstanceError("Choose an empty directory or an existing LIFE-OS instance.")
+    # Publish the entire store together. An interrupted preparation is never opened
+    # as a finished instance. A second initializer cannot replace a nonempty store.
+    with tempfile.TemporaryDirectory(dir=root, prefix=".initializing-") as stage_name:
+        stage = Path(stage_name)
+        _initialize(stage, mode)
+        if list(root.iterdir()) != [stage]:
+            raise InstanceError("The directory changed while the instance was being prepared.")
+        stage.rename(storage)
+    return _open_existing(storage, mode, port, public_origin)

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}投资信号{% endblock %}
+{% block content %}
+<h1>投资信号</h1>
+{% if message %}<p role="status" class="card">{{ message }}</p>{% endif %}
+<section class="card stack" aria-labelledby="add-signal">
+  <h2 id="add-signal">记录或更正信号</h2>
+  <p class="muted">每个日期保留一条记录。更正时请填写该日完整数据，留空的测量值会清除。</p>
+  <form class="stack" method="post" action="/signals/record">
+    {{ csrf_field(request) }}
+    <div class="grid">
+      <label class="field">记录日期<input type="date" name="date" value="{{ today.isoformat() }}" required></label>
+      <label class="field">持仓状态<select name="exposure" required><option value="0">空仓</option><option value="1">持有</option></select></label>
+      <label class="field">收盘点位（选填）<input type="number" step="any" name="close"></label>
+      <label class="field">200 日均线点位（选填）<input type="number" step="any" name="sma200"></label>
+      <label class="field">切换点位（选填）<input type="number" step="any" name="flip_level"></label>
+    </div>
+    <button class="button" type="submit">保存信号</button>
+  </form>
+</section>
+<section class="stack" aria-labelledby="signal-history">
+  <h2 id="signal-history">最近 60 条记录</h2>
+  {% if history %}
+  <div class="card table-wrap"><table>
+    <thead><tr><th>日期</th><th>持仓状态</th><th>收盘点位</th><th>200 日均线</th><th>切换点位</th></tr></thead>
+    <tbody>{% for row in history %}<tr>
+      <td>{{ row.date }}</td><td>{{ '持有' if row.exposure else '空仓' }}</td>
+      {% for value in (row.close, row.sma200, row.flip_level) %}<td>{{ value if value is not none else '—' }}</td>{% endfor %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">尚无信号记录。保存后可在这里查看或核对更正结果。</p>{% endif %}
+</section>
+{% endblock %}

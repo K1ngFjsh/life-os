@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}餐厅{% endblock %}
+{% block content %}
+<h1>餐厅</h1>
+{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
+<section class="card stack">
+  <h2>收藏餐厅</h2>
+  <form class="stack" method="post" action="/dining/restaurants">
+    {{ csrf_field(request) }}
+    <label class="field">餐厅名称<input name="name" maxlength="160" required></label>
+    <button class="button" type="submit">加入想去清单</button>
+  </form>
+</section>
+<section class="stack">
+  <h2>我的餐厅</h2>
+  {% for restaurant in restaurants %}
+  <article class="card stack">
+    <h3>{{ restaurant.name }}</h3>
+    <p>{{ {'wish':'想去','visited':'去过','closed':'已关闭','guide':'指南收录'}.get(restaurant.status, restaurant.status) }} · 到访 {{ restaurant.visit_count }} 次{% if restaurant.last_visit %} · 最近到访 {{ restaurant.last_visit }}{% endif %}</p>
+    <form class="stack" method="post" action="/dining/restaurants/{{ restaurant.id }}/visits">
+      {{ csrf_field(request) }}
+      <label class="field">到访日期<input type="date" name="visit_date" value="{{ today }}" max="{{ today }}" required></label>
+      <button class="button" type="submit">登记到访</button>
+    </form>
+  </article>
+  {% else %}<p class="card muted">还没有收藏餐厅。</p>{% endfor %}
+</section>
+{% endblock %}

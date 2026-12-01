@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/static/site.css">
+<title>{% block title %}生活总览{% endblock %} · LIFE-OS</title>
+</head><body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="shell"><aside class="sidebar">
+<a class="brand" href="/" aria-label="LIFE-OS 首页"><span class="brand-sign" aria-hidden="true">L</span>LIFE-OS</a>
+{% if request.url.path not in ['/login','/setup'] %}
+<nav aria-label="主导航"><a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>总览</a>
+{% for slug, name in navigation %}
+<a href="/{{ slug }}" {% if request.url.path.split('/')[1] == slug %}aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}</nav>{% endif %}
+<div class="instance-status"><span class="indicator"></span>
+{% if request.app.state.instance.mode == 'demo' %}虚构数据演示{% else %}私人实例{% endif %}
+{% if request.state.user and request.app.state.instance.mode != 'demo' %}
+<form action="/logout" method="post">{{ csrf_field(request) }}<button class="quiet" type="submit">退出登录</button></form>
+{% endif %}</div></aside><main id="main" tabindex="-1">{% block content %}{% endblock %}</main></div>
+</body></html>

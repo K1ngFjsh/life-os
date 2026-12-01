@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}酒窖{% endblock %}
+{% block content %}
+<h1>酒窖</h1>
+{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
+<div class="grid">
+  <section class="card stack">
+    <h2>新建仓位</h2>
+    <form class="stack" method="post" action="/cellar/locations">
+      {{ csrf_field(request) }}
+      <label class="field">仓位名称<input name="name" required maxlength="120"></label>
+      <button class="button" type="submit">新建仓位</button>
+    </form>
+  </section>
+  <section class="card stack">
+    <h2>酒款入库</h2>
+    {% if locations %}
+    <form class="stack" method="post" action="/cellar/bottles">
+      {{ csrf_field(request) }}
+      <label class="field">酒款名称<input name="name" required maxlength="160"></label>
+      <label class="field">仓位<select name="location_id" required>
+        {% for location in locations %}<option value="{{ location.id }}">{{ location.name }}</option>{% endfor %}
+      </select></label>
+      <label class="field">瓶数<input name="qty" type="number" min="1" max="100000" value="1" required></label>
+      <button class="button" type="submit">登记入库</button>
+    </form>
+    {% else %}<p class="muted">先新建一个仓位，就可以登记酒款。</p>{% endif %}
+  </section>
+</div>
+<section class="card stack">
+  <h2>库存</h2>
+  {% if bottles %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>酒款</th><th>仓位</th><th>余量</th><th>取用</th></tr></thead>
+    <tbody>{% for bottle in bottles %}<tr>
+      <td>{{ bottle.name }}</td><td>{{ bottle.location }}</td><td>{{ bottle.qty }} 瓶</td>
+      <td><form method="post" action="/cellar/bottles/{{ bottle.id }}/consume">{{ csrf_field(request) }}
+        <button type="submit" class="button" {% if bottle.qty == 0 %}disabled{% endif %}>取用 1 瓶</button>
+      </form></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">尚无库存。登记入库后，酒款和余量会显示在这里。</p>{% endif %}
+</section>
+{% endblock %}

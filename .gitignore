@@ -1,0 +1,46 @@
+# Instance state
+setup-key.txt
+/data/
+/instance/
+/private/
+/backups/
+/uploads/
+/attachments/
+/logs/
+/screenshots/
+/artifacts/
+/.envrc
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.sqlite-*
+*.sqlite3-*
+*.bak
+*.log
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python and build output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+/build/
+/dist/
+
+# Local editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}生活总览{% endblock %}
+{% block content %}
+<header class="page-head"><p class="date">{{ today.year }} 年 {{ today.month }} 月 {{ today.day }} 日 · 星期{{ "一二三四五六日"[today.weekday()] }}</p><h1>生活总览</h1></header>
+<div class="dash-grid">
+{% for slug, title, number, unit in tiles %}
+<a class="dash-tile" href="/{{ slug }}"><span class="tile-name">{{ title }}</span><span class="tile-stat"><strong>{{ number }}</strong> {{ unit }}</span></a>
+{% endfor %}</div>
+{% if trip or news %}<div class="highlights">
+{% if trip %}<section class="card"><h2>近期行程</h2><a class="story" href="/travel">{{ trip.title }}</a><p class="muted">{{ trip.start_date }} 至 {{ trip.end_date }}</p></section>{% endif %}
+{% if news %}<section class="card"><h2>最近收录</h2><a class="story" href="/news/items/{{ news.id|urlencode }}">{{ news.title }}</a><p class="muted">{{ news.source }}</p></section>{% endif %}
+</div>{% endif %}{% endblock %}
