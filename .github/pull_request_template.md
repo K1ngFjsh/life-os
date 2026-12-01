@@ -1,11 +1,14 @@
-## 用户能看到的变化
+## 用户可见变更 / User-Visible Changes
 
-说明涉及的模块、原有行为和修改后的行为。
+<!-- 说明本次改动涉及的模块、原有行为以及修改后的行为。
+Describe the affected modules, previous behavior, and updated behavior. -->
 
-## 验证
+## 验证记录 / Verification
 
-列出执行的命令、结果和未覆盖的情况。界面改动可附虚构演示数据生成的截图。
+<!-- 列出已执行的测试命令、运行结果及尚未覆盖的场景。涉及界面改动时，可附上由全新虚构演示实例生成的截图。
+List the commands run, their outcomes, and any uncovered edge cases. For UI changes, feel free to attach screenshots from a fresh fictional demo instance. -->
 
-## 数据和外部连接
+## 数据与外部连接 / Data & External Connections
 
-如涉及数据迁移、附件、外部服务或第三方素材，说明兼容性、数据去向或许可来源。
+<!-- 如涉及数据迁移、附件处理、外部服务集成或第三方素材，请说明版本兼容性、数据流向及许可来源。
+If this change involves data migrations, attachments, external services, or third-party assets, document compatibility, data flow, and licensing provenance. -->

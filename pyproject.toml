@@ -1,7 +1,7 @@
 [project]
 name = "life-os"
 version = "0.1.0"
-description = "A self-hosted personal assistant with seven local-first modules"
+description = "A self-hosted personal assistant with seven built-in starter modules and operator-owned data"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = [

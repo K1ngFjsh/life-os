@@ -1,0 +1,19 @@
+# Third-party dependencies
+
+[简体中文](THIRD_PARTY.md) | English
+
+LIFE-OS installs runtime and development dependencies from public PyPI. Exact versions, download sources, and package hashes are pinned in [uv.lock](uv.lock). The table below summarizes the currently locked packages and their primary declared licenses; full notices and additional attributions are distributed with each package.
+
+| Primary License | Packages |
+| :--- | :--- |
+| **MIT** | `annotated-doc`, `annotated-types`, `anyio`, `fastapi`, `h11`, `pydantic`, `pydantic-core`, `typing-inspection` |
+| **BSD-3-Clause** | `click`, `httpcore`, `httpx`, `idna`, `Jinja2`, `MarkupSafe`, `starlette`, `uvicorn` |
+| **Apache-2.0** | `opentelemetry-api`, `python-multipart` |
+| **MPL-2.0** | `certifi` |
+| **PSF-2.0** | `typing-extensions` |
+
+**Additional Notes:**
+
+- The HTTP client libraries (`httpx` / `httpcore`) are used for web testing.
+- The web UI relies exclusively on local HTML, CSS, and system fonts.
+- Demo records and sample news articles are authored from scratch by the project.
