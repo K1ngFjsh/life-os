@@ -77,3 +77,8 @@ uv run --locked python -B -m unittest discover -s web_tests -v
 ```
 
 第一组在临时副本中用标准库验证数据逻辑并阻止 Python 外联。第二组验证实际 FastAPI 路由、HTML 表单、认证和实例管理。两组都使用从零构造的虚构数据。贡献流程见[贡献指南](CONTRIBUTING.md)，第三方包说明见[依赖清单](THIRD_PARTY.md)。
+
+
+## 许可证
+
+LIFE-OS 的项目代码采用 [Apache License 2.0](LICENSE)。第三方依赖的许可证见[依赖清单](THIRD_PARTY.md)。
