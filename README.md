@@ -12,7 +12,7 @@
 
 [![总览首页，包括日程、待处理事项和模块卡片](docs/demo.png)](docs/demo.png)
 
-![首页像素场景动图](docs/scene.gif)
+<p align="center"><img src="docs/scene.gif" alt="首页像素场景动图"></p>
 
 | 酒窖 | 餐厅 |
 | --- | --- |
