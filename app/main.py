@@ -1,23 +1,130 @@
 """Application factory for one independently managed LIFE-OS instance."""
 from contextlib import closing
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from importlib import import_module
 
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import accounts, db
+from app.modules.cards import repo as cards_repo
+from app.modules.remind import repo as reminder_repo
 from app.web import MODULES, ROOT, render
 
-_COUNTS = {
-    "cellar": ("SELECT COALESCE(SUM(qty), 0) FROM bottles", "瓶在库"),
-    "dining": ("SELECT COUNT(*) FROM restaurants", "家餐厅"),
-    "travel": ("SELECT COUNT(*) FROM trips", "段行程"),
-    "remind": ("SELECT COUNT(*) FROM remind_items WHERE archived = 0", "项提醒"),
-    "cards": ("SELECT COUNT(*) FROM cards", "张卡片"),
-    "signals": ("SELECT COUNT(*) FROM signal_days", "天记录"),
-    "news": ("SELECT COUNT(*) FROM news_items", "篇新闻"),
-}
+
+@dataclass(frozen=True)
+class Tile:
+    value: int | str
+    unit: str
+    detail: str
+    alerts: int = 0
+
+
+def _dashboard(today: date) -> dict:
+    yesterday = today - timedelta(days=1)
+    plan = reminder_repo.week_plan(yesterday, today)
+    cards, _ = cards_repo.overview(today)
+    card_alerts = [
+        (card["name"], f"到期 {status.due_date.isoformat()}", status.label, "/cards")
+        for card, status in cards if status.alert
+    ]
+    labels = {"q": "待补记", "m": "已过期", "t": "今天待完成"}
+    reminder_alerts = []
+    for day in (yesterday, today):
+        week = -1 if day == yesterday and today.weekday() == 0 else 0
+        target = f"/remind?week={week}#day-{day.isoformat()}"
+        for item, _, state in plan[day]:
+            if state in labels:
+                reminder_alerts.append((item["title"], day.isoformat(), labels[state], target))
+    with closing(db.get_connection()) as conn:
+        cellar = conn.execute("""
+            SELECT coalesce(sum(qty), 0), count(DISTINCT location_id)
+            FROM bottles WHERE qty > 0
+        """).fetchone()
+        dining = conn.execute("""
+            SELECT count(*) AS total, count(CASE WHEN status = 'wish' THEN 1 END) AS wanted,
+                   count(CASE WHEN status = 'visited' OR prior_visits > 0 OR EXISTS
+                     (SELECT 1 FROM visits v WHERE v.restaurant_id = r.id) THEN 1 END) AS visited
+            FROM restaurants r
+        """).fetchone()
+        month_visits = conn.execute(
+            "SELECT count(*) FROM visits WHERE date BETWEEN ? AND ?",
+            (today.replace(day=1).isoformat(), today.isoformat()),
+        ).fetchone()[0]
+        footprint = conn.execute("""
+            WITH known_cities(id) AS (
+                SELECT city_id FROM visited_cities UNION
+                SELECT s.city_id FROM trip_stops s JOIN trips t ON t.id = s.trip_id
+                WHERE coalesce(s.arrive, t.start_date) <= ?
+            ), known_places(iso2) AS (
+                SELECT iso2 FROM visited_countries UNION
+                SELECT c.country_iso2 FROM cities c JOIN known_cities v ON v.id = c.id
+            )
+            SELECT count(CASE WHEN c.region_kind = 'country' THEN 1 END) AS countries,
+                   count(CASE WHEN c.region_kind <> 'country' THEN 1 END) AS regions,
+                   (SELECT count(*) FROM known_cities) AS cities
+            FROM known_places v JOIN countries c ON c.iso2 = v.iso2
+        """, (today.isoformat(),)).fetchone()
+        trips = conn.execute("SELECT count(*) FROM trips").fetchone()[0]
+        trip = conn.execute("""
+            SELECT title, start_date, end_date, CAST(julianday(start_date) - julianday(?) AS INTEGER) AS ahead FROM trips
+            WHERE end_date >= ? ORDER BY start_date, id LIMIT 1
+        """, (today.isoformat(), today.isoformat())).fetchone()
+        reminders = conn.execute("SELECT count(*) FROM remind_items WHERE archived = 0").fetchone()[0]
+        signal = conn.execute("SELECT date, exposure, close FROM signal_days ORDER BY date DESC LIMIT 1").fetchone()
+        news_count = conn.execute("SELECT count(*) FROM news_items").fetchone()[0]
+        news = conn.execute("""
+            SELECT id, title, source FROM news_items ORDER BY published_at DESC, id DESC LIMIT 1
+        """).fetchone()
+
+    today_pending = sum(state == "t" for _, _, state in plan[today])
+    if trip and trip["ahead"] is not None and trip["ahead"] > 0:
+        trip_detail = f"下一程：{trip['title']} · {trip['ahead']} 天后"
+    elif trip:
+        trip_detail = f"当前行程：{trip['title']}"
+    else:
+        trip_detail = "尚未安排下一程" if trips else "创建行程后可添加停靠站"
+    if footprint["countries"] or footprint["regions"] or footprint["cities"]:
+        places = f"{footprint['countries']} 国" if footprint["countries"] else ""
+        if footprint["regions"]:
+            places = (places + " + " if places else "") + f"{footprint['regions']} 地区"
+        travel_value = (places + " · " if places else "") + f"{footprint['cities']} 城"
+    else:
+        travel_value = "尚无足迹"
+
+    next_titles = (item["title"] for day, entries in plan.items() if day > today
+                   for item, _, state in entries if state == "f")
+    next_title = next(next_titles, None)
+    reminder_detail = f"接下来：{next_title}" if next_title else (
+        "查看周计划" if reminders else "添加提醒后查看周计划"
+    )
+    if signal:
+        signal_detail = signal["date"]
+        if signal["close"] is not None:
+            signal_detail += f" · 收盘 {signal['close']:g}"
+        signal_tile = Tile("持有" if signal["exposure"] else "空仓", "", signal_detail)
+    else:
+        signal_tile = Tile(0, "条记录", "还未登记信号")
+
+    if cards:
+        card, status = cards[0]
+        card_tile = Tile(status.label, "", f"{card['name']} · {status.due_date.isoformat()}", len(card_alerts))
+    else:
+        card_tile = Tile(0, "张卡", "还未添加卡片")
+
+    tiles = {
+        "cellar": Tile(cellar[0], "瓶", f"分布在 {cellar[1]} 个仓位" if cellar[0] else "暂无在库酒款"),
+        "dining": Tile(f"去过 {dining['visited']} 家" if dining["total"] else "尚无餐厅", "",
+                       f"想去 {dining['wanted']} 家 · 本月 {month_visits} 次" if dining["total"] else "收藏餐厅，记录到访"),
+        "travel": Tile(travel_value, "", trip_detail),
+        "remind": Tile(f"今天 {today_pending} 项" if today_pending else "今天没有", "",
+                       reminder_detail, len(reminder_alerts)),
+        "cards": card_tile,
+        "signals": signal_tile,
+        "news": Tile(news_count, "篇", news["source"] if news else "还未收录新闻"),
+    }
+    return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts)
 
 
 def create_app(instance) -> FastAPI:
@@ -31,21 +138,9 @@ def create_app(instance) -> FastAPI:
 
     @app.get("/")
     def home(request: Request):
-        with closing(db.get_connection()) as connection:
-            tiles = []
-            for slug, title in MODULES:
-                query, unit = _COUNTS[slug]
-                number = connection.execute(query).fetchone()[0]
-                tiles.append((slug, title, number, unit))
-            today = date.today()
-            trip = connection.execute(
-                "SELECT title, start_date, end_date FROM trips WHERE end_date >= ? "
-                "ORDER BY start_date, id LIMIT 1", (today.isoformat(),)
-            ).fetchone()
-            news = connection.execute(
-                "SELECT id, title, source FROM news_items ORDER BY published_at DESC, id DESC LIMIT 1"
-            ).fetchone()
-        return render(request, "home.html", tiles=tiles, trip=trip, news=news, today=today)
+        now = datetime.now()
+        greeting = "早上好" if now.hour < 12 else "下午好" if now.hour < 18 else "晚上好"
+        return render(request, "home.html", today=now.date(), greeting=greeting, **_dashboard(now.date()))
 
     for slug, _ in MODULES:
         routes = import_module(f"app.modules.{slug}.routes")

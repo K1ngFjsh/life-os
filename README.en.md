@@ -4,7 +4,31 @@
 
 **LIFE-OS** is an open-source, self-hosted personal assistant. The seven built-in modules in the initial release are **Cellar, Dining, Travel, Reminders, Credit Cards, Investment Signals, and News**. All records are stored in your own local SQLite database. You run your own instance, and none of the starter modules require maintainer accounts, API keys, or external services.
 
-![LIFE-OS dashboard with fictional data for the seven starter modules](docs/demo.png)
+[Run the demo](#quick-start) · [Deploy a private instance](#deploying-your-own-private-instance)
+
+### Dashboard and module gallery
+
+Open the dashboard timeline to switch between four illustrated activities. The clock shows your device’s local time. Each screenshot comes from a fresh demo with fictional records. Select a preview to see the full image.
+
+[![Dashboard with the timeline, upcoming tasks and module cards](docs/demo.png)](docs/demo.png)
+
+![Animated pixel scene](docs/scene.gif)
+
+| Cellar | Dining |
+| --- | --- |
+| [![Cellar](docs/screenshots/cellar.png)](docs/screenshots/cellar.png)<br>Browse bottles by storage location and category | [![Dining](docs/screenshots/dining.png)](docs/screenshots/dining.png)<br>Browse saved restaurants and visits |
+
+| Travel | Reminders |
+| --- | --- |
+| [![Travel](docs/screenshots/travel.png)](docs/screenshots/travel.png)<br>See trip dates and stops | [![Reminders](docs/screenshots/remind.png)](docs/screenshots/remind.png)<br>Check the week’s schedule and completed reminders |
+
+| Credit cards | Investment signals |
+| --- | --- |
+| [![Credit cards](docs/screenshots/cards.png)](docs/screenshots/cards.png)<br>Check due dates and payment history | [![Investment signals](docs/screenshots/signals.png)](docs/screenshots/signals.png)<br>Follow recorded levels and changes in exposure |
+
+**News** · Search and read locally saved stories
+
+<a href="docs/screenshots/news.png"><img src="docs/screenshots/news.png" alt="News" width="480"></a>
 
 ### Module Extensibility Roadmap
 

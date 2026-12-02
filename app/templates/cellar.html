@@ -1,10 +1,49 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}酒窖{% endblock %}
 {% block content %}
-<h1>酒窖</h1>
-{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
-<div class="grid">
-  <section class="card stack">
+<header class="module-heading">
+  <div><h1>酒窖</h1><p>{{ kinds }} 款酒 <span>·</span> {{ qty }} 瓶{% if value is not none %} <span>·</span> 已标价库存 HK$ {{ "{:,.0f}".format(value) }}{% endif %}</p></div>
+  <div class="module-actions"><a class="module-link" href="#locations-form">新建仓位</a><a class="button" href="#bottle-form">酒款入库</a></div>
+</header>
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+<nav class="filter-pills" aria-label="按仓位筛选">
+  <a href="/cellar?group={{ dimension }}"{% if not selected %} aria-current="true"{% endif %}>全部仓位</a>
+  {% for location in locations %}<a href="/cellar?group={{ dimension }}&amp;location={{ location.id }}"{% if selected == location.id|string %} aria-current="true"{% endif %}>{{ location.name }}</a>{% endfor %}
+</nav>
+{% if segments %}
+<section class="type-mix" aria-label="所选库存的类型分布">
+  <svg viewBox="0 0 1000 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">{% for segment in segments %}<rect class="tone-{{ segment.tone }}" x="{{ segment.start }}" y="0" width="{{ segment.width }}" height="8"/>{% endfor %}</svg>
+  <ul>{% for segment in segments %}<li><i class="swatch tone-{{ segment.tone }}" aria-hidden="true"></i>{{ segment.label }} <b>{{ segment.qty }}</b> 瓶</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<nav class="group-switch" aria-label="库存分组">
+  {% for key, label in dimensions.items() %}<a href="/cellar?group={{ key }}{% if selected %}&amp;location={{ selected }}{% endif %}"{% if dimension == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<section aria-label="分组库存" class="wine-grid">
+  {% for group in groups %}
+  <details open class="wine-group">
+    <summary><i aria-hidden="true" class="swatch tone-{{ group.tone }}"></i><h2>{{ group.label }}</h2><span>{{ group.kinds }} 款 <b>·</b> {{ group.qty }} 瓶</span></summary>
+    {% for area, records in group.sections %}
+    {% if area %}<p class="region-label">{{ area }}</p>{% endif %}
+    {% for bottle in records %}
+    <div class="wine-row">
+      <div class="wine-copy"><h3>{{ bottle.name }}</h3>
+        {% if bottle.producer or bottle.vintage or bottle.volume_ml %}<p>{{ [bottle.producer, bottle.vintage, (bottle.volume_ml|string ~ " mL") if bottle.volume_ml else none] | select | join(' · ') }}</p>{% endif %}
+        <p class="wine-location">{{ bottle.location }}{% if bottle.price_hkd is not none %} <span>·</span> HK$ {{ "{:,.2f}".format(bottle.price_hkd) }} / 瓶{% endif %}</p>
+      </div>
+      <form class="wine-stock" method="post" action="/cellar/bottles/{{ bottle.id }}/consume">
+        {{ csrf_field(request) }}
+        <strong>{{ bottle.qty }} <small>瓶</small></strong>
+        <button type="submit" class="take-one" {% if bottle.qty == 0 %}disabled{% endif %}>取用 1 瓶</button>
+      </form>
+    </div>
+    {% endfor %}{% endfor %}
+  </details>
+  {% else %}<p class="module-empty">{% if selected %}这个仓位还没有库存。{% else %}尚无库存。登记入库后，酒款和余量会显示在这里。{% endif %}</p>{% endfor %}
+</section>
+<div class="entry-grid">
+  <section class="entry-panel" id="locations-form">
     <h2>新建仓位</h2>
     <form class="stack" method="post" action="/cellar/locations">
       {{ csrf_field(request) }}
@@ -12,33 +51,31 @@
       <button class="button" type="submit">新建仓位</button>
     </form>
   </section>
-  <section class="card stack">
+  <section class="entry-panel" id="bottle-form">
     <h2>酒款入库</h2>
     {% if locations %}
     <form class="stack" method="post" action="/cellar/bottles">
       {{ csrf_field(request) }}
       <label class="field">酒款名称<input name="name" required maxlength="160"></label>
-      <label class="field">仓位<select name="location_id" required>
-        {% for location in locations %}<option value="{{ location.id }}">{{ location.name }}</option>{% endfor %}
-      </select></label>
-      <label class="field">瓶数<input name="qty" type="number" min="1" max="100000" value="1" required></label>
+      <div class="entry-pair">
+        <label class="field">仓位<select name="location_id" required>
+          {% for location in locations %}<option value="{{ location.id }}"{% if selected == location.id|string %} selected{% endif %}>{{ location.name }}</option>{% endfor %}
+        </select></label>
+        <label class="field">瓶数<input name="qty" type="number" min="1" max="100000" value="1" required></label>
+      </div>
+      <details class="optional-fields">
+        <summary>酒款分类（选填）</summary>
+        <div class="entry-pair">
+          <label class="field">类型<input name="type" maxlength="120" list="wine-types"></label>
+          <datalist id="wine-types">{% for label in wine_types %}<option value="{{ label }}"></option>{% endfor %}</datalist>
+          <label class="field">产区<input name="region" maxlength="120"></label>
+          <label class="field">国家<input name="country" maxlength="120"></label>
+          <label class="field">品种<input name="grape" maxlength="120"></label>
+        </div>
+      </details>
       <button class="button" type="submit">登记入库</button>
     </form>
     {% else %}<p class="muted">先新建一个仓位，就可以登记酒款。</p>{% endif %}
   </section>
 </div>
-<section class="card stack">
-  <h2>库存</h2>
-  {% if bottles %}
-  <div class="table-wrap"><table>
-    <thead><tr><th>酒款</th><th>仓位</th><th>余量</th><th>取用</th></tr></thead>
-    <tbody>{% for bottle in bottles %}<tr>
-      <td>{{ bottle.name }}</td><td>{{ bottle.location }}</td><td>{{ bottle.qty }} 瓶</td>
-      <td><form method="post" action="/cellar/bottles/{{ bottle.id }}/consume">{{ csrf_field(request) }}
-        <button type="submit" class="button" {% if bottle.qty == 0 %}disabled{% endif %}>取用 1 瓶</button>
-      </form></td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="muted">尚无库存。登记入库后，酒款和余量会显示在这里。</p>{% endif %}
-</section>
 {% endblock %}

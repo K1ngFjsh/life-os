@@ -10,7 +10,16 @@ router = APIRouter()
 
 
 def page(request: Request, error: str = "", status: int = 200):
-    return render(request, "travel.html", trips=repo.list_itineraries(), error=error, status_code=status)
+    trips = repo.list_itineraries()
+    today = date.today().isoformat()
+    views = {"all": "全部", "planned": "进行中与计划", "past": "已结束"}
+    selected = request.query_params.get("view", "all")
+    if selected not in views:
+        selected = "all"
+    visible = [trip for trip in trips if selected == "all" or
+               (trip["end_date"] >= today) == (selected == "planned")]
+    return render(request, "travel.html", trips=visible, total=len(trips), views=views,
+                  selected=selected, today=today, error=error, status_code=status)
 
 
 @router.get("/travel")

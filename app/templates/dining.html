@@ -1,28 +1,34 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}餐厅{% endblock %}
 {% block content %}
-<h1>餐厅</h1>
-{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
-<section class="card stack">
-  <h2>收藏餐厅</h2>
-  <form class="stack" method="post" action="/dining/restaurants">
-    {{ csrf_field(request) }}
-    <label class="field">餐厅名称<input name="name" maxlength="160" required></label>
-    <button class="button" type="submit">加入想去清单</button>
-  </form>
-</section>
-<section class="stack">
-  <h2>我的餐厅</h2>
+<header class="module-heading">
+  <div><h1>餐厅</h1><p>{{ total }} 家收藏 <span>·</span> {{ visits }} 次到访</p></div>
+  <a class="button" href="#add-restaurant">收藏餐厅</a>
+</header>
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+<nav class="filter-pills" aria-label="按餐厅状态筛选">{% for k,label in views.items() %}<a href="/dining?view={{ k }}"{% if k == selected %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<section class="catalog-grid" aria-label="我的餐厅">
   {% for restaurant in restaurants %}
-  <article class="card stack">
-    <h3>{{ restaurant.name }}</h3>
-    <p>{{ {'wish':'想去','visited':'去过','closed':'已关闭','guide':'指南收录'}.get(restaurant.status, restaurant.status) }} · 到访 {{ restaurant.visit_count }} 次{% if restaurant.last_visit %} · 最近到访 {{ restaurant.last_visit }}{% endif %}</p>
-    <form class="stack" method="post" action="/dining/restaurants/{{ restaurant.id }}/visits">
+  <article class="catalog-card dining-record">
+    <div class="record-top"><span class="record-status">{{ {'wish':'想去','visited':'去过','closed':'已关闭','guide':'指南收录'}.get(restaurant.status, restaurant.status) }}</span><span>{{ restaurant.cuisine or '' }}</span></div>
+    <h2>{{ restaurant.name }}</h2>
+    {% if restaurant.city_zh or restaurant.city_en or restaurant.address %}<p class="muted">{{ [restaurant.city_zh or restaurant.city_en, restaurant.address] | select | join(' · ') }}</p>{% endif %}
+    <p class="record-stat">到访 <strong>{{ restaurant.visit_count }}</strong> 次{% if restaurant.last_visit %} <span>·</span> 最近 {{ restaurant.last_visit }}{% endif %}</p>
+    <form class="compact-entry" method="post" action="/dining/restaurants/{{ restaurant.id }}/visits">
       {{ csrf_field(request) }}
       <label class="field">到访日期<input type="date" name="visit_date" value="{{ today }}" max="{{ today }}" required></label>
       <button class="button" type="submit">登记到访</button>
     </form>
   </article>
-  {% else %}<p class="card muted">还没有收藏餐厅。</p>{% endfor %}
+  {% else %}<p class="module-empty">{{ '还没有收藏餐厅。' if selected == 'all' else '这里还没有符合条件的餐厅。' }}</p>{% endfor %}
+</section>
+<section class="entry-panel" id="add-restaurant">
+  <h2>收藏餐厅</h2>
+  <form class="compact-entry" method="post" action="/dining/restaurants">
+    {{ csrf_field(request) }}
+    <label class="field">餐厅名称<input name="name" maxlength="160" required></label>
+    <button class="button" type="submit">加入想去清单</button>
+  </form>
 </section>
 {% endblock %}

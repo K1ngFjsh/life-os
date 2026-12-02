@@ -1,45 +1,59 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}提醒{% endblock %}
 {% block content %}
-<h1>提醒</h1>
-{% if message %}<p role="status" class="card">{{ message }}</p>{% endif %}
-<section class="card stack" aria-labelledby="new-remind">
+<header class="module-heading">
+  <div><h1>提醒</h1><p>周计划 <span>·</span> {{ first.isoformat() }} 至 {{ last.isoformat() }}</p></div>
+  <a class="button" href="#new-remind">新建每日提醒</a>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+<section class="planner" aria-labelledby="week-plan">
+  <div class="section-heading"><h2 id="week-plan">周计划</h2>
+    <nav class="subnav" aria-label="切换周">
+      {% if offset > -52 %}<a href="/remind?week={{ offset - 1 }}">上一周</a>{% endif %}
+      {% if offset %}<a href="/remind">本周</a>{% endif %}
+      {% if offset < 52 %}<a href="/remind?week={{ offset + 1 }}">下一周</a>{% endif %}
+    </nav>
+  </div>
+  <nav class="week-strip" aria-label="跳至日期">
+  {% for day, entries in days.items() %}
+    <a href="#day-{{ day.isoformat() }}"{% if day == today %} aria-current="date"{% endif %}>
+      <span>周{{ '一二三四五六日'[loop.index0] }}</span><strong>{{ day.day }}</strong>
+      <small>{{ entries | length }} 项</small>
+    </a>
+  {% endfor %}
+  </nav>
+  <div class="agenda">
+  {% for day, entries in days.items() %}
+    <article class="agenda-day{% if day == today %} is-today{% endif %}" id="day-{{ day.isoformat() }}">
+      <h3><strong>{{ day.strftime('%m-%d') }}</strong><span>周{{ '一二三四五六日'[loop.index0] }}{% if day == today %} · 今天{% endif %}</span></h3>
+      <div class="agenda-items">
+      {% for item, occurrence, status in entries %}
+        <div class="agenda-item">
+          <div><span class="agenda-mark status-{{ status }}" aria-hidden="true"></span><strong>{{ item.title }}</strong></div>
+          {% if item.kind == 'once' %}<span class="agenda-state">单次{% if item.due_time %} · {{ item.due_time }}{% endif %}</span>{% endif %}
+          <span class="agenda-state">{{ labels[status] }}</span>
+          {% if day <= today and status != 'c' %}
+          <form method="post" action="/remind/{{ item.id }}/feedback">
+            {{ csrf_field(request) }}<input type="hidden" name="occ" value="{{ occurrence.occ.isoformat() }}">
+            <input type="hidden" name="week" value="{{ offset }}">
+            {% if status in ('d','p') %}<button class="small-action" name="action" value="undo">撤销完成</button>
+            {% else %}<button class="small-action" name="action" value="done">标记完成</button>{% endif %}
+          </form>
+          {% endif %}
+        </div>
+      {% else %}<p class="muted">没有提醒</p>{% endfor %}
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+<section class="entry-panel" aria-labelledby="new-remind">
   <h2 id="new-remind">新建每日提醒</h2>
-  <form class="stack" method="post" action="/remind/new">
+  <form class="compact-entry" method="post" action="/remind/new">
     {{ csrf_field(request) }}
     <label class="field">提醒名称<input name="title" maxlength="100" required placeholder="例如：给纸桥模型拍照"></label>
     <button class="button" type="submit">从今天开始</button>
   </form>
-</section>
-<section class="stack" aria-labelledby="week-plan">
-  <h2 id="week-plan">周计划</h2>
-  <p><strong>{{ first.isoformat() }} 至 {{ last.isoformat() }}</strong></p>
-  <nav aria-label="切换周">
-    {% if offset > -52 %}<a class="button" href="/remind?week={{ offset - 1 }}">上一周</a>{% endif %}
-    {% if offset %}<a class="button" href="/remind">本周</a>{% endif %}
-    {% if offset < 52 %}<a class="button" href="/remind?week={{ offset + 1 }}">下一周</a>{% endif %}
-  </nav>
-  <div class="grid">
-  {% for day, entries in days.items() %}
-    <article class="card stack" id="day-{{ day.isoformat() }}">
-      <h3>{{ day.strftime('%m-%d') }} · 周{{ '一二三四五六日'[loop.index0] }}{% if day == today %} · 今天{% endif %}</h3>
-      {% for item, occurrence, status in entries %}
-        <div class="stack"><p><strong>{{ item.title }}</strong> · {{ labels[status] }}</p>
-        {% if day <= today and status != 'c' %}
-        <form method="post" action="/remind/{{ item.id }}/feedback">
-          {{ csrf_field(request) }}
-          <input type="hidden" name="occ" value="{{ occurrence.occ.isoformat() }}">
-          <input type="hidden" name="week" value="{{ offset }}">
-          {% if status in ('d', 'p') %}
-          <button class="button" name="action" value="undo">撤销完成</button>
-          {% else %}
-          <button class="button" name="action" value="done">标记完成</button>
-          {% endif %}
-        </form>
-        {% endif %}</div>
-      {% else %}<p class="muted">没有提醒</p>{% endfor %}
-    </article>
-  {% endfor %}
-  </div>
 </section>
 {% endblock %}

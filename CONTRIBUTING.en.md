@@ -14,7 +14,7 @@ Until plug-in mounting lands, adding a module requires editing the source code:
 
 1. Follow the directory layout of `app/modules/remind/` when creating your module.
 2. Register the module identifier and navigation label in `app/web.py`. Define its URL routes in the module’s `routes.py`.
-3. Add homepage summary stats in `app/main.py`.
+3. Add the dashboard summary for your module in `app/main.py`, its icon in `app/templates/icons.html`, and its theme color in `app/static/site.css`.
 4. If the module persists data, register its table-creation script in `app/instance.py` and provide migrations for existing instances.
 5. Verify module operations, restarts, and backup/restore cycles using fictional data.
 
