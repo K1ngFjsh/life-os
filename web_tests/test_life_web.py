@@ -1,6 +1,8 @@
 """Submit the same local forms used by the four module pages."""
 
 import unittest
+from contextlib import closing
+from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -59,6 +61,84 @@ class LifeWebTests(unittest.TestCase):
         self.assertIn("青穗纸灯", self.client.get("/cellar").text)
         error = self.submit("/cellar", "/cellar/locations", {"name": "折纸亭仓"}, 409)
         self.assertIn("已经存在", error.text)
+
+    def test_restock_fills_missing_classification_and_rolls_back_conflicts(self):
+        self.submit("/cellar", "/cellar/locations", {"name": "木板桥试验仓"})
+        locations, _ = cellar.inventory()
+        location = next(item["id"] for item in locations if item["name"] == "木板桥试验仓")
+        receipt = {"name": "试种藤酒", "qty": 1, "location_id": location}
+        action = "/cellar/bottles"
+
+        self.submit("/cellar", action, receipt)
+        self.submit("/cellar", action, {**receipt, "type": "试验类型", "region": "蒲灯丘",
+                                        "country": "折纸群岛", "grape": "霜点葡萄"})
+        self.submit("/cellar", action, {**receipt, "type": "", "region": "   ", "country": "", "grape": ""})
+        self.submit("/cellar", action, receipt)
+
+        def snapshot():
+            with closing(db.get_connection()) as connection:
+                inventory = [tuple(row) for row in connection.execute(
+                    "SELECT type, region, country, grape, qty FROM bottles WHERE location_id = ?", (location,)
+                )]
+                changes = [row["delta"] for row in connection.execute(
+                    "SELECT delta FROM stock_log WHERE bottle_name = ? ORDER BY id", (receipt["name"],)
+                )]
+            return inventory, changes
+
+        recorded = ([("试验类型", "蒲灯丘", "折纸群岛", "霜点葡萄", 4)], [1, 1, 1, 1])
+        self.assertEqual(snapshot(), recorded)
+        rejected = self.submit("/cellar", action, {**receipt, "grape": "另一种葡萄"}, 409)
+        self.assertIn("已有不同的分类", rejected.text)
+        self.assertEqual(snapshot(), recorded)
+        self.submit("/cellar", action, {**receipt, "country": "山" * 121}, 400)
+        self.assertEqual(snapshot(), recorded)
+        for group, label in (("type", "试验类型"), ("region", "蒲灯丘"), ("country", "折纸群岛"), ("grape", "霜点葡萄")):
+            result = self.client.get("/cellar", params={"location": location, "group": group})
+            self.assertEqual(result.status_code, 200)
+            self.assertIn(f"<h2>{label}</h2>", result.text)
+
+    def test_due_once_can_be_completed_and_undone_from_its_week(self):
+        today = date.today()
+        future = today + timedelta(days=1)
+        title = "按期归还虚构的月台样册"
+        with closing(db.get_connection()) as conn, conn:
+            def create_once(label, day, archived=False):
+                return conn.execute(
+                    "INSERT INTO remind_items(title, kind, due_date, created_at, archived) VALUES (?, 'once', ?, ?, ?)",
+                    (label, day.isoformat(), today.isoformat(), archived),
+                ).lastrowid
+
+            due_id = create_once(title, today)
+            future_id = create_once("明日月台样册", future)
+            hidden_id = create_once("封存的样册", today, True)
+
+        def saved(item_id):
+            with closing(db.get_connection()) as conn:
+                return conn.execute("SELECT done_at FROM remind_items WHERE id = ?", (item_id,)).fetchone()[0]
+
+        def feedback(item_id, day, *, action="done", week="0"):
+            result = self.submit("/remind", f"/remind/{item_id}/feedback",
+                                 {"occ": day.isoformat(), "action": action, "week": week})
+            return result.headers["location"]
+
+        self.assertIn(title, self.client.get("/").text)
+        self.assertIn(f'action="/remind/{due_id}/feedback"', self.client.get("/remind").text)
+        future_week = "1" if today.weekday() == 6 else "0"
+        self.assertNotIn(f'action="/remind/{future_id}/feedback"', self.client.get("/remind", params={"week": future_week}).text)
+        for item, day, week in ((future_id, future, future_week), (hidden_id, today, "0"),
+                                (due_id, today, "-1"), (due_id, today - timedelta(days=1), "0")):
+            self.assertIn("notice=invalid", feedback(item, day, week=week))
+            self.assertIsNone(saved(item))
+
+        self.assertIn("notice=done", feedback(due_id, today))
+        completed_at = saved(due_id)
+        self.assertIsNotNone(completed_at)
+        self.assertNotIn(title, self.client.get("/").text)
+        self.assertIn("notice=done", feedback(due_id, today))
+        self.assertEqual(saved(due_id), completed_at)
+        self.assertIn("notice=undo", feedback(due_id, today, action="undo"))
+        self.assertIsNone(saved(due_id))
+        self.assertIn(title, self.client.get("/").text)
 
     def test_dining_wishlist_and_visit(self):
         self.submit("/dining", "/dining/restaurants", {"name": "纸林月舟小馆"})

@@ -1,12 +1,57 @@
 {% extends "base.html" %}
+{% from "icons.html" import icon %}
 {% block title %}生活总览{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/dashboard.css">{% endblock %}
+{% macro attention_row(name, date_label, state, target) -%}
+<a class="attention-row" href="{{ target }}"><span><b>{{ name }}</b><small>{{ date_label }}</small></span><em>{{ state }}</em></a>
+{%- endmacro %}
 {% block content %}
-<header class="page-head"><p class="date">{{ today.year }} 年 {{ today.month }} 月 {{ today.day }} 日 · 星期{{ "一二三四五六日"[today.weekday()] }}</p><h1>生活总览</h1></header>
-<div class="dash-grid">
-{% for slug, title, number, unit in tiles %}
-<a class="dash-tile" href="/{{ slug }}"><span class="tile-name">{{ title }}</span><span class="tile-stat"><strong>{{ number }}</strong> {{ unit }}</span></a>
-{% endfor %}</div>
-{% if trip or news %}<div class="highlights">
-{% if trip %}<section class="card"><h2>近期行程</h2><a class="story" href="/travel">{{ trip.title }}</a><p class="muted">{{ trip.start_date }} 至 {{ trip.end_date }}</p></section>{% endif %}
-{% if news %}<section class="card"><h2>最近收录</h2><a class="story" href="/news/items/{{ news.id|urlencode }}">{{ news.title }}</a><p class="muted">{{ news.source }}</p></section>{% endif %}
-</div>{% endif %}{% endblock %}
+<div class="home">
+  <header class="home-head">
+    <p class="date">{{ today.month }}月{{ today.day }}日 · 星期{{ "一二三四五六日"[today.weekday()] }}</p>
+    <h1>{{ greeting }}{% if request.state.user %}，{{ request.state.user }}{% endif %}</h1>
+  </header>
+  {% include "scene.html" %}
+
+  {% set total = card_alerts|length + reminder_alerts|length %}
+  <section class="attention-panel" aria-labelledby="attention-title">
+    <h2 id="attention-title">需要处理{% if total %} <span>{{ total }}</span>{% endif %}</h2>
+    {% for slug, title, entries in [('cards', '信用卡', card_alerts), ('remind', '提醒', reminder_alerts)] if entries %}
+    <div class="attention-group" data-module="{{ slug }}">
+      <div class="attention-group-head">
+        <span class="group-name"><span class="small-icon">{{ icon(slug) }}</span>{{ title }} · {{ entries|length }}</span>
+        <a href="/{{ slug }}">去{{ title }} ›</a>
+      </div>
+      {% for name, date_label, state, target in entries[:3] %}
+      {{ attention_row(name, date_label, state, target) }}
+      {% endfor %}
+      {% if entries|length > 3 %}
+      <details><summary>另有 {{ entries|length - 3 }} 项</summary>
+        {% for name, date_label, state, target in entries[3:] %}
+        {{ attention_row(name, date_label, state, target) }}
+        {% endfor %}
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if not total %}<p class="attention-empty">暂无待处理的还款或提醒。</p>{% endif %}
+  </section>
+
+  <div class="home-body">
+    <nav class="dash-grid" aria-label="七个模块">
+      {% for slug, name in navigation %}{% set tile = tiles[slug] %}
+      <a class="dash-tile" data-module="{{ slug }}" href="/{{ slug }}">
+        <span class="tile-top"><span class="icon-well">{{ icon(slug) }}</span>{% if tile.alerts %}<span class="alert-count" aria-label="{{ tile.alerts }} 项需要处理">{{ tile.alerts }}</span>{% endif %}</span>
+        <span class="tile-name">{{ name }} <span aria-hidden="true">›</span></span>
+        <span class="tile-stat"><strong>{{ tile.value }}</strong>{% if tile.unit %} {{ tile.unit }}{% endif %}</span>
+        <span class="tile-detail">{{ tile.detail }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+    {% if trip or news %}<aside class="highlights" aria-label="最近动态">
+      {% if trip %}<section class="recent-card" data-module="travel"><h2>{{ icon('travel') }}近期行程</h2><a href="/travel">{{ trip.title }}</a><p>{{ trip.start_date }} 至 {{ trip.end_date }}</p></section>{% endif %}
+      {% if news %}<section class="recent-card" data-module="news"><h2>{{ icon('news') }}最近收录</h2><a href="/news/items/{{ news.id|urlencode }}">{{ news.title }}</a><p>{{ news.source }}</p></section>{% endif %}
+    </aside>{% endif %}
+  </div>
+</div>
+{% endblock %}

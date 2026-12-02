@@ -14,10 +14,36 @@ MESSAGES = {
 }
 
 
+def _close_chart(history):
+    """Map saved closing values to date-proportional points, breaking lines at missing values."""
+    rows = list(reversed(history))
+    values = [row["close"] for row in rows if row["close"] is not None]
+    if len(values) < 2:
+        return None
+    first, last = (date.fromisoformat(rows[i]["date"]) for i in (0, -1))
+    scale = max(abs(min(values)), abs(max(values))) or 1
+    low, high = min(values) / scale, max(values) / scale
+    points, segments, current = [], [], []
+    for row in rows:
+        if row["close"] is None:
+            if current:
+                segments.append(" ".join(current))
+                current = []
+            continue
+        x = 4 + 792 * (date.fromisoformat(row["date"]) - first).days / (last - first).days
+        y = 51 if high == low else 95 - 88 * (row["close"] / scale - low) / (high - low)
+        points.append((round(x, 2), round(y, 2)))
+        current.append(f"{x:.2f},{y:.2f}")
+    if current:
+        segments.append(" ".join(current))
+    return {"points": points, "segments": segments, "start": first, "end": last,
+            "low": min(values), "high": max(values)}
+
+
 @router.get("")
 def index(request: Request):
     history = repo.history()
-    return render(request, "signals.html", history=history, today=date.today(),
+    return render(request, "signals.html", history=history, chart=_close_chart(history), today=date.today(),
                   message=MESSAGES.get(request.query_params.get("notice")))
 
 

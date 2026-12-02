@@ -1,14 +1,51 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}投资信号{% endblock %}
 {% block content %}
-<h1>投资信号</h1>
-{% if message %}<p role="status" class="card">{{ message }}</p>{% endif %}
-<section class="card stack" aria-labelledby="add-signal">
+<header class="module-heading">
+  <div><h1>投资信号</h1><p>历史记录{% if history %} <span>·</span> 更新至 {{ history[0].date }}{% endif %}</p></div>
+  <a class="button" href="#add-signal">记录或更正信号</a>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if history %}
+{% set latest = history[0] %}
+<section class="signal-panel" aria-label="最近一次记录">
+  <div class="signal-metrics">
+    <div><span>持仓状态</span><strong>{{ '持有' if latest.exposure else '空仓' }}</strong></div>
+    <div><span>收盘点位</span><strong>{{ latest.close if latest.close is not none else '—' }}</strong></div>
+    <div><span>200 日均线</span><strong>{{ latest.sma200 if latest.sma200 is not none else '—' }}</strong></div>
+  </div>
+  {% if chart %}
+  <figure class="signal-chart">
+    <figcaption>收盘点位走势</figcaption>
+    <div class="chart-frame"><div class="chart-scale"><span>{{ '%g'|format(chart.high) }}</span><span>{{ '%g'|format(chart.low) }}</span></div>
+      <svg role="img" aria-label="按日期显示的收盘点位，详细数值见下方记录表" viewBox="0 0 800 102" preserveAspectRatio="none">
+        <path class="chart-guide" d="M 0 7 H 800 M 0 51 H 800 M 0 95 H 800"/>
+        {% for points in chart.segments %}<polyline class="chart-series" points="{{ points }}"/>{% endfor %}
+        {% for x,y in chart.points %}<circle class="chart-dot" cx="{{ x }}" cy="{{ y }}" r="2.5"/>{% endfor %}
+      </svg>
+    </div>
+    <div class="chart-axis"><span>{{ chart.start }}</span><span>{{ chart.end }}</span></div>
+  </figure>
+  {% endif %}
+</section>
+{% endif %}
+<section class="ledger" aria-labelledby="signal-history">
+  <h2 id="signal-history">最近 60 条记录</h2>
+  {% if history %}
+  <div class="table-wrap"><table><thead><tr><th>日期</th><th>持仓状态</th><th>收盘点位</th><th>200 日均线</th><th>切换点位</th></tr></thead>
+    <tbody>{% for row in history %}<tr>
+      <th scope="row">{{ row.date }}</th><td><span class="record-status{% if not row.exposure %} is-neutral{% endif %}">{{ '持有' if row.exposure else '空仓' }}</span></td>
+      {% for value in (row.close, row.sma200, row.flip_level) %}<td>{{ value if value is not none else '—' }}</td>{% endfor %}
+    </tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">尚无信号记录。保存后可在这里查看或核对更正结果。</p>{% endif %}
+</section>
+<section class="entry-panel" aria-labelledby="add-signal">
   <h2 id="add-signal">记录或更正信号</h2>
   <p class="muted">每个日期保留一条记录。更正时请填写该日完整数据，留空的测量值会清除。</p>
   <form class="stack" method="post" action="/signals/record">
     {{ csrf_field(request) }}
-    <div class="grid">
+    <div class="entry-grid-fields">
       <label class="field">记录日期<input type="date" name="date" value="{{ today.isoformat() }}" required></label>
       <label class="field">持仓状态<select name="exposure" required><option value="0">空仓</option><option value="1">持有</option></select></label>
       <label class="field">收盘点位（选填）<input type="number" step="any" name="close"></label>
@@ -17,17 +54,5 @@
     </div>
     <button class="button" type="submit">保存信号</button>
   </form>
-</section>
-<section class="stack" aria-labelledby="signal-history">
-  <h2 id="signal-history">最近 60 条记录</h2>
-  {% if history %}
-  <div class="card table-wrap"><table>
-    <thead><tr><th>日期</th><th>持仓状态</th><th>收盘点位</th><th>200 日均线</th><th>切换点位</th></tr></thead>
-    <tbody>{% for row in history %}<tr>
-      <td>{{ row.date }}</td><td>{{ '持有' if row.exposure else '空仓' }}</td>
-      {% for value in (row.close, row.sma200, row.flip_level) %}<td>{{ value if value is not none else '—' }}</td>{% endfor %}
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="muted">尚无信号记录。保存后可在这里查看或核对更正结果。</p>{% endif %}
 </section>
 {% endblock %}

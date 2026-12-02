@@ -14,7 +14,7 @@
 
 1. 参考 `app/modules/remind/` 的目录结构创建新模块。
 2. 在 `app/web.py` 中登记模块标识和导航名称，在模块的 `routes.py` 中定义 URL 路由。
-3. 在 `app/main.py` 中补充首页总览统计。
+3. 在 `app/main.py` 中补充首页总览统计，在 `app/templates/icons.html` 添加模块图标，在 `app/static/site.css` 定义模块主题色。
 4. 若模块需要持久化数据，在 `app/instance.py` 中登记建表脚本，并为已有实例提供平滑迁移方案。
 5. 使用虚构数据完整验证模块的日常操作、服务重启及备份恢复流程。
 

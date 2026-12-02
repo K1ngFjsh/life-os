@@ -3,64 +3,143 @@
 from datetime import date, datetime, timedelta, timezone
 from sqlite3 import Connection
 
+from app.modules.cellar.repo import match_key
 
-def seed_demo(connection: Connection) -> None:
-    """Populate a fresh demo inside the caller's initialization transaction."""
-    today = date.today()
-    timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    location = connection.execute(
-        "INSERT INTO cellar_locations(name, created_at) VALUES (?, ?)", ("纸月酒架", timestamp)
-    ).lastrowid
-    bottle = connection.execute(
-        """INSERT INTO bottles(name, producer, qty, match_key, location_id, created_at, updated_at)
-           VALUES (?, ?, 2, ?, ?, ?, ?)""",
-        ("雾芽红酿", "纸月小坊", "纸月小坊|雾芽红酿|||", location, timestamp, timestamp),
-    ).lastrowid
-    connection.execute(
-        "INSERT INTO stock_log(bottle_id, bottle_name, delta, reason, at) VALUES (?, ?, 2, 'add', ?)",
-        (bottle, "雾芽红酿", timestamp),
-    )
-    connection.execute(
-        "INSERT INTO restaurants(name, status, created_at, updated_at) VALUES (?, 'wish', ?, ?)",
-        ("折云小馆", timestamp, timestamp),
-    )
+
+def _cellar(connection, timestamp):
+    locations = [
+        connection.execute(
+            "INSERT INTO cellar_locations(name, sort, created_at) VALUES (?, ?, ?)",
+            (name, order, timestamp),
+        ).lastrowid
+        for order, name in enumerate(("纸月酒架", "灯塔储藏室"))
+    ]
+    wines = [
+        ("雾芽红酿", "纸月小坊", "红葡萄酒", "雾丘", "赤霞珠", "2022", 2, 128, 0),
+        ("潮汐红", "贝灯酒庄", "红葡萄酒", "砂湾", "黑皮诺", "2023", 4, 165, 1),
+        ("山窗晚收", "山窗酒园", "红葡萄酒", "雾丘", "梅洛", "2021", 3, 148, 0),
+        ("白帆晨露", "贝灯酒庄", "白葡萄酒", "砂湾", "雷司令", "2024", 5, 96, 0),
+        ("苇岸白", "山窗酒园", "白葡萄酒", "芦湾", "霞多丽", "2023", 2, 112, 1),
+        ("星砂气泡", "纸月小坊", "起泡酒", "芦湾", "白诗南", "2024", 3, 118, 1),
+    ]
+    for name, producer, kind, region, grape, vintage, qty, price, rack in wines:
+        bottle = connection.execute(
+            """INSERT INTO bottles(name, producer, type, region, country, grape, vintage,
+                   volume_ml, qty, price_hkd, match_key, location_id, created_at, updated_at)
+               VALUES (?, ?, ?, ?, '纸月群岛', ?, ?, 750, ?, ?, ?, ?, ?, ?)""",
+            (name, producer, kind, region, grape, vintage, qty, price,
+             match_key(producer, name, vintage, None, 750), locations[rack], timestamp, timestamp),
+        ).lastrowid
+        connection.execute(
+            "INSERT INTO stock_log(bottle_id, bottle_name, delta, reason, at) VALUES (?, ?, ?, 'add', ?)",
+            (bottle, name, qty, timestamp),
+        )
+
+
+def _travel_and_dining(connection, today, timestamp):
     connection.execute(
         "INSERT INTO countries(iso2, name_zh, name_en, continent) VALUES ('XZ', ?, ?, '')",
         ("纸月群岛", "Papermoon Isles"),
     )
-    city = connection.execute(
-        "INSERT INTO cities(name_zh, name_en, country_iso2) VALUES (?, ?, 'XZ')",
-        ("折云港", "Paperfold Harbour"),
-    ).lastrowid
-    start = today + timedelta(days=4)
-    trip = connection.execute(
-        "INSERT INTO trips(title, start_date, end_date, created_at) VALUES (?, ?, ?, ?)",
-        ("折云港周末散步", start.isoformat(), (start + timedelta(days=2)).isoformat(), timestamp),
-    ).lastrowid
-    connection.execute(
-        "INSERT INTO trip_stops(trip_id, city_id, arrive, sort) VALUES (?, ?, ?, 1)",
-        (trip, city, start.isoformat()),
-    )
-    connection.execute(
-        "INSERT INTO remind_items(title, kind, every_days, start_date, created_at) "
-        "VALUES (?, 'repeat', 1, ?, ?)", ("给纸月旅行本画一片叶子", today.isoformat(), timestamp),
-    )
-    connection.execute(
-        "INSERT INTO cards(name, due_day, created_at, updated_at) VALUES (?, ?, ?, ?)",
-        ("云帆练习卡", today.day, timestamp, timestamp),
-    )
-    for day, exposure in [(today - timedelta(days=1), 0), (today, 1)]:
+    cities = [
         connection.execute(
-            "INSERT INTO signal_days(date, exposure, seen_at) VALUES (?, ?, ?)",
-            (day.isoformat(), exposure, timestamp),
+            "INSERT INTO cities(name_zh, name_en, country_iso2) VALUES (?, ?, 'XZ')",
+            names,
+        ).lastrowid
+        for names in (("折云港", "Paperfold Harbour"), ("灯贝镇", "Shellwick"), ("苇岸村", "Reedbank"))
+    ]
+    for title, first_day, stops in [
+        ("折云港周末散步", 4, (0, 1)), ("苇岸采风手记", -14, (2, 0)),
+    ]:
+        start = today + timedelta(days=first_day)
+        trip = connection.execute(
+            "INSERT INTO trips(title, start_date, end_date, created_at) VALUES (?, ?, ?, ?)",
+            (title, start.isoformat(), (start + timedelta(days=2)).isoformat(), timestamp),
+        ).lastrowid
+        for order, stop in enumerate(stops):
+            arrive = (start + timedelta(days=order)).isoformat()
+            connection.execute(
+                "INSERT INTO trip_stops(trip_id, city_id, arrive, sort) VALUES (?, ?, ?, ?)",
+                (trip, cities[stop], arrive, order + 1),
+            )
+            if first_day < 0:
+                connection.execute(
+                    "INSERT INTO visited_cities(city_id, first_visit, source, created_at) VALUES (?, ?, 'trip', ?)",
+                    (cities[stop], arrive, timestamp),
+                )
+        if first_day < 0:
+            connection.execute(
+                "INSERT INTO visited_countries(iso2, first_visit, source, created_at) VALUES ('XZ', ?, 'trip', ?)",
+                (start.isoformat(), timestamp),
+            )
+
+    for name, city, cuisine, description, visit in [
+        ("折云小馆", 0, "港口小菜", "窗边摆着一排手写菜单，午间供应时蔬和炖豆。", None),
+        ("灯贝面房", 1, "手工面食", "烤南瓜拌宽面，配一小碟酸豆。", (3, 4.5)),
+        ("苇岸长桌", 2, "季节菜", "圆桌旁能看到芦苇，春季菜单写在黑板上。", (12, 4.0)),
+        ("雾丘烤炉", 0, "烘焙", "想尝尝清晨出炉的麦香小圆包。", None),
+    ]:
+        restaurant = connection.execute(
+            """INSERT INTO restaurants(name, city_id, cuisine, description, status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (name, cities[city], cuisine, description, "visited" if visit else "wish", timestamp, timestamp),
+        ).lastrowid
+        if visit:
+            days_ago, rating = visit
+            connection.execute(
+                "INSERT INTO visits(restaurant_id, date, meal, rating, created_at) VALUES (?, ?, '午餐', ?, ?)",
+                (restaurant, (today - timedelta(days=days_ago)).isoformat(), rating, timestamp),
+            )
+
+
+def seed_demo(connection: Connection) -> None:
+    """Populate a fresh demo inside the caller's initialization transaction."""
+    today = date.today()
+    now = datetime.now(timezone.utc)
+    timestamp = now.isoformat(timespec="seconds")
+    _cellar(connection, timestamp)
+    _travel_and_dining(connection, today, timestamp)
+
+    connection.execute(
+        """INSERT INTO remind_items(title, kind, every_days, start_date, time, created_at)
+           VALUES (?, 'repeat', 1, ?, '18:30', ?)""",
+        ("给纸月旅行本画一片叶子", today.isoformat(), timestamp),
+    )
+    for title, ahead, time in [("整理纸船展的速写", 1, "10:00"), ("为苇岸手帐装订封面", 3, "16:00")]:
+        connection.execute(
+            "INSERT INTO remind_items(title, kind, due_date, due_time, created_at) VALUES (?, 'once', ?, ?, ?)",
+            (title, (today + timedelta(days=ahead)).isoformat(), time, timestamp),
         )
-    for identifier, title, summary in [
-        ("paper-boats", "折云港举办纸船展", "居民把手工折成的纸船摆进旧车站的展厅。"),
-        ("garden-ledger", "纸月花园开放观察日", "花园邀请来访者在纸本图册上记下想象中的新叶。"),
+    for name, ahead, settled in [("云帆练习卡", 0, False), ("纸鸢练习卡", 7, False), ("苇岸练习卡", 0, True)]:
+        due = today + timedelta(days=ahead)
+        card = connection.execute(
+            "INSERT INTO cards(name, due_day, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (name, due.day, timestamp, timestamp),
+        ).lastrowid
+        if settled:
+            connection.execute(
+                "INSERT INTO card_payments(card_id, due_date, paid_at) VALUES (?, ?, ?)",
+                (card, due.isoformat(), timestamp),
+            )
+    for days_ago, exposure, close, average in [
+        (4, 0, 97.2, 99.1), (3, 0, 98.5, 99.2), (2, 0, 99.0, 99.3),
+        (1, 1, 100.6, 99.5), (0, 1, 101.8, 99.6),
     ]:
         connection.execute(
+            """INSERT INTO signal_days(date, exposure, close, sma200, seen_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            ((today - timedelta(days=days_ago)).isoformat(), exposure, close, average, timestamp),
+        )
+    for hours_ago, (identifier, title, summary) in enumerate([
+        ("paper-boats", "折云港举办纸船展", "居民把手工折成的纸船摆进旧车站的展厅。周末可以带一张彩纸来，跟着展台旁的图解试折一艘。"),
+        ("garden-ledger", "纸月花园开放观察日", "花园邀请来访者在纸本图册上记下新叶的颜色。观察桌旁备好了铅笔和放大镜。"),
+        ("shellwick-press", "灯贝镇开设小型印刷工坊", "图书室用木制字模印制新的借阅卡。首场体验将演示排版、上墨和压印。"),
+        ("reedbank-walk", "苇岸村完成步道手绘地图", "新地图标出木桥、渡口和三处休息点。来访者可以在村口领取折页。"),
+    ]):
+        published = (now - timedelta(hours=hours_ago)).isoformat(timespec="seconds")
+        connection.execute(
             """INSERT INTO news_items(id, source_id, source, title, published_at, first_seen_at,
-                updated_at, summary, analysis, themes, securities, flags, raw_evidence)
+                   updated_at, summary, analysis, themes, securities, flags, raw_evidence)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '[]', '[]', '[]', '{}')""",
-            (identifier, identifier, "纸月虚构通讯", title, timestamp, timestamp, timestamp, summary),
+            (identifier, identifier, "纸月虚构通讯", title, published, timestamp, timestamp, summary),
         )

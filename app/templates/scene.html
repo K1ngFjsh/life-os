@@ -1,0 +1,20 @@
+<section class="pixel-diary" aria-labelledby="diary-heading" data-pixel-diary>
+  <link rel="stylesheet" href="/static/scene.css">
+  <div class="diary-stage">
+    <canvas class="diary-canvas" width="480" height="180" role="img" aria-label="原创等距像素画：灰色地毯的开放办公室、白色工位、深色电脑和前方盆栽。"></canvas>
+    <div class="diary-clock"><span aria-hidden="true" class="diary-clock-icon"></span><time data-scene-clock aria-label="当前设备的本地时间">--:--</time></div>
+    <div class="diary-location" aria-live="polite"><span data-location>在办公室</span><small>虚构场景</small></div>
+    <button class="diary-motion" type="button" aria-label="暂停场景动画" title="暂停场景动画" aria-pressed="false" data-motion><span aria-hidden="true"></span></button>
+  </div>
+  <details class="diary-strip" data-scene-timeline>
+    <summary class="diary-heading"><span class="diary-summary-meta"><b>日常</b> <span>时段 · <span data-period-range>10:40–15:10</span></span></span><strong data-current-period>专注办公</strong><small>虚构日程</small><span class="diary-opener" id="diary-heading">时间轴</span></summary>
+    <div class="diary-hours" role="group" aria-label="选择一天中的场景">
+      <button type="button" data-period="0" aria-pressed="false"><time>08:20</time><span>晨读</span></button>
+      <button type="button" data-period="1" aria-pressed="true"><time>10:40</time><span>工作</span></button>
+      <button type="button" data-period="2" aria-pressed="false"><time>15:10</time><span>做模型</span></button>
+      <button type="button" data-period="3" aria-pressed="false"><time>20:30</time><span>听音乐</span></button>
+    </div>
+  </details>
+  <noscript><p class="diary-fallback">开启 JavaScript 可查看本地生成的像素场景并切换时间。</p></noscript>
+  <script src="/static/scene.js" defer></script>
+</section>

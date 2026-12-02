@@ -67,6 +67,10 @@ def get_bottle(bottle_id: int) -> dict | None:
         conn.close()
 
 
+class ClassificationConflict(ValueError):
+    """A receipt must not silently replace a known classification."""
+
+
 def add_or_merge(data: dict, reason: str = "add") -> tuple[dict | None, bool]:
     """Insert a new bottle, or merge qty into an existing match_key bottle.
 
@@ -93,13 +97,20 @@ def add_or_merge(data: dict, reason: str = "add") -> tuple[dict | None, bool]:
         conn.execute("BEGIN IMMEDIATE")
         # the same wine merges only within the same location
         row = conn.execute(
-            "SELECT id, qty FROM bottles WHERE match_key = ? AND location_id = ?", (mk, location_id)
+            "SELECT id, qty, type, region, country, grape FROM bottles WHERE match_key = ? AND location_id = ?",
+            (mk, location_id)
         ).fetchone()
         if row is not None:
+            classification = []
+            for field in ("type", "region", "country", "grape"):
+                current, supplied = row[field], data.get(field)
+                if current and supplied and normalize_token(current) != normalize_token(supplied):
+                    raise ClassificationConflict(field)
+                classification.append(current or supplied or None)
             new_qty = row["qty"] + qty
             conn.execute(
-                "UPDATE bottles SET qty = ?, updated_at = ? WHERE id = ?",
-                (new_qty, now, row["id"]),
+                "UPDATE bottles SET qty = ?, type = ?, region = ?, country = ?, grape = ?, updated_at = ? WHERE id = ?",
+                (new_qty, *classification, now, row["id"]),
             )
             _insert_log(conn, row["id"], name, qty, reason)
             conn.execute("COMMIT")
@@ -172,7 +183,8 @@ def inventory() -> tuple[list[dict], list[dict]]:
     with closing(db.get_connection()) as connection:
         locations = connection.execute("SELECT id, name FROM cellar_locations ORDER BY sort, name")
         bottles = connection.execute(
-            "SELECT b.id, b.name, b.qty, l.name AS location FROM bottles b "
+            "SELECT b.id, b.name, b.match_key, b.type, b.region, b.country, b.grape, b.producer, "
+            "b.vintage, b.volume_ml, b.price_hkd, b.qty, l.id AS location_id, l.name AS location FROM bottles b "
             "JOIN cellar_locations l ON l.id = b.location_id ORDER BY l.sort, l.name, b.name, b.id"
         )
         return [dict(row) for row in locations], [dict(row) for row in bottles]

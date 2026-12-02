@@ -1,46 +1,52 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}信用卡还款{% endblock %}
 {% block content %}
-<h1>信用卡还款</h1>
-{% if message %}<p role="status" class="card">{{ message }}</p>{% endif %}
-<section class="card stack" aria-labelledby="add-card">
+<header class="module-heading">
+  <div><h1>信用卡还款</h1><p>{{ cards|length }} 张卡片 <span>·</span> {{ payments|length }} 笔还款记录</p></div>
+  <a class="button" href="#add-card">添加卡片</a>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+<section aria-labelledby="balances">
+  <h2 class="section-title" id="balances">待还账期</h2>
+  <div class="payment-grid">
+  {% for card, status in cards %}
+    <article class="payment-card">
+      <div class="payment-head"><h3>{{ card.name }}</h3><span class="card-chip" aria-hidden="true"></span></div>
+      <p class="payment-cycle">每月 {{ card.due_day }} 日还款{% if card.last4 %} <span>·</span> 尾号 {{ card.last4 }}{% endif %}</p>
+      <p class="due-date"><small>还款日</small><strong>{{ status.due_date.isoformat() }}</strong></p>
+      <div class="payment-footer">
+        <span class="record-status{% if status.tone == 'urgent' %} is-urgent{% endif %}">{{ status.label }}</span>
+        <form method="post" action="/cards/{{ card.id }}/paid">
+          {{ csrf_field(request) }}<input type="hidden" name="due_date" value="{{ status.due_date.isoformat() }}">
+          <button class="small-action" type="submit">标记本期已还</button>
+        </form>
+      </div>
+    </article>
+  {% else %}<p class="module-empty">添加第一张卡片后，这里会列出它的还款日。</p>{% endfor %}
+  </div>
+</section>
+<section class="ledger" aria-labelledby="history">
+  <h2 id="history">还款记录</h2>
+  {% if payments %}
+  <div class="table-wrap"><table><thead><tr><th>卡片</th><th>账期还款日</th><th>操作</th></tr></thead>
+    <tbody>{% for payment in payments %}<tr><th scope="row">{{ payment.card_name }}</th><td>{{ payment.due_date }}</td>
+      <td><form method="post" action="/cards/{{ payment.card_id }}/unpaid">
+        {{ csrf_field(request) }}<input type="hidden" name="due_date" value="{{ payment.due_date }}">
+        <button class="small-action" type="submit">撤销还款</button>
+      </form></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="muted">尚无还款记录。</p>{% endif %}
+</section>
+<section class="entry-panel" aria-labelledby="add-card">
   <h2 id="add-card">添加卡片</h2>
   <form class="stack" method="post" action="/cards/new">
     {{ csrf_field(request) }}
-    <div class="grid">
+    <div class="entry-grid-fields">
       <label class="field">卡片名称<input name="name" required maxlength="60" placeholder="例如：纸鸢卡"></label>
       <label class="field">尾号（选填）<input name="last4" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off"></label>
       <label class="field">每月还款日（几号）<input name="due_day" type="number" min="1" max="31" required></label>
     </div>
     <button class="button" type="submit">添加卡片</button>
   </form>
-</section>
-<section class="stack" aria-labelledby="balances">
-  <h2 id="balances">待还账期</h2>
-  {% for card, status in cards %}
-  <article class="card stack">
-    <h3>{{ card.name }}{% if card.last4 %} · 尾号 {{ card.last4 }}{% endif %}</h3>
-    <p>还款日 <strong>{{ status.due_date.isoformat() }}</strong> · {{ status.label }}</p>
-    <form method="post" action="/cards/{{ card.id }}/paid">
-      {{ csrf_field(request) }}
-      <input type="hidden" name="due_date" value="{{ status.due_date.isoformat() }}">
-      <button class="button" type="submit">标记本期已还</button>
-    </form>
-  </article>
-  {% else %}<p class="muted">添加第一张卡片后，这里会列出它的还款日。</p>{% endfor %}
-</section>
-<section class="stack" aria-labelledby="history">
-  <h2 id="history">还款记录</h2>
-  {% if payments %}
-  <div class="card table-wrap"><table><thead><tr><th>卡片</th><th>账期还款日</th><th>操作</th></tr></thead>
-    <tbody>{% for payment in payments %}<tr>
-      <td>{{ payment.card_name }}</td><td>{{ payment.due_date }}</td>
-      <td><form method="post" action="/cards/{{ payment.card_id }}/unpaid">
-        {{ csrf_field(request) }}<input type="hidden" name="due_date" value="{{ payment.due_date }}">
-        <button class="button" type="submit">撤销还款</button>
-      </form></td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="muted">尚无还款记录。</p>{% endif %}
 </section>
 {% endblock %}

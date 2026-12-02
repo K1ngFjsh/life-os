@@ -4,7 +4,31 @@
 
 **LIFE-OS** 是一个开源、可自托管的个人生活助手。首版内置**酒窖、餐厅、旅行、提醒、信用卡还款、投资信号、新闻**七个基础模块，所有记录都保存在你自己维护的本地 SQLite 数据库中。你运行自己的实例，无需绑定维护者账号、申请第三方密钥或依赖任何外部服务。
 
-![使用虚构数据的七个基础模块演示首页](docs/demo.png)
+[启动本地演示](#快速开始) · [部署私人实例](#部署你的私人实例)
+
+### 首页与七个基础模块
+
+展开首页的日常时间轴，可以在四个像素场景时段之间切换。画面上的时钟显示设备本地时间。以下画面均截自全新演示实例，使用虚构记录。点击预览可查看大图。
+
+[![总览首页，包括日程、待处理事项和模块卡片](docs/demo.png)](docs/demo.png)
+
+![首页像素场景动图](docs/scene.gif)
+
+| 酒窖 | 餐厅 |
+| --- | --- |
+| [![酒窖](docs/screenshots/cellar.png)](docs/screenshots/cellar.png)<br>按仓位和类别查看库存 | [![餐厅](docs/screenshots/dining.png)](docs/screenshots/dining.png)<br>查看想去的餐厅和到访记录 |
+
+| 旅行 | 提醒 |
+| --- | --- |
+| [![旅行](docs/screenshots/travel.png)](docs/screenshots/travel.png)<br>查看行程、日期和停靠城市 | [![提醒](docs/screenshots/remind.png)](docs/screenshots/remind.png)<br>查看一周安排和完成情况 |
+
+| 信用卡还款 | 投资信号 |
+| --- | --- |
+| [![信用卡还款](docs/screenshots/cards.png)](docs/screenshots/cards.png)<br>查看每张卡的还款日和还款记录 | [![投资信号](docs/screenshots/signals.png)](docs/screenshots/signals.png)<br>查看手工记录的点位和持仓变化 |
+
+**每日新闻** · 搜索和阅读本地保存的新闻
+
+<a href="docs/screenshots/news.png"><img src="docs/screenshots/news.png" alt="每日新闻" width="480"></a>
 
 ### 模块扩展路线
 

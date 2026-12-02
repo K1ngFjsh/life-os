@@ -15,5 +15,5 @@ LIFE-OS installs runtime and development dependencies from public PyPI. Exact ve
 **Additional Notes:**
 
 - The HTTP client libraries (`httpx` / `httpcore`) are used for web testing.
-- The web UI relies exclusively on local HTML, CSS, and system fonts.
+- The web UI relies exclusively on local HTML, CSS, JavaScript, and system fonts.
 - Demo records and sample news articles are authored from scratch by the project.

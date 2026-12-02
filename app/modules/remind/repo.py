@@ -41,6 +41,16 @@ def week_plan(first: date, today: date) -> dict:
             for occurrence, status in logic.states(item, until, today, events, moves, pauses):
                 if occurrence.day in days:
                     days[occurrence.day].append((item, occurrence, status))
+        for row in conn.execute(
+            "SELECT id, kind, title, due_date, due_time, done_at FROM remind_items "
+            "WHERE kind = 'once' AND archived = 0 AND due_date BETWEEN ? AND ? ORDER BY due_time, title, id",
+            (first.isoformat(), last.isoformat()),
+        ):
+            day = logic.d(row["due_date"])
+            if day in days:
+                occurrence = logic.Occ(day, day, None)
+                status = "d" if row["done_at"] else ("m" if day < today else "t" if day == today else "f")
+                days[day].append((dict(row), occurrence, status))
     return days
 
 
@@ -49,10 +59,15 @@ def set_done(item_id: int, key: date, today: date, done: bool, first: date) -> b
         return False
     with closing(db.get_connection()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT * FROM remind_items WHERE id = ? AND kind = 'repeat' AND archived = 0",
-                           (item_id,)).fetchone()
+        row = conn.execute("SELECT * FROM remind_items WHERE id = ? AND archived = 0", (item_id,)).fetchone()
         if row is None:
             return False
+        if row["kind"] == "once":
+            if key.isoformat() != row["due_date"] or not first <= key <= min(today, first + timedelta(days=6)):
+                return False
+            timestamp = (row["done_at"] or datetime.now(timezone.utc).isoformat(timespec="seconds")) if done else None
+            conn.execute("UPDATE remind_items SET done_at = ? WHERE id = ?", (timestamp, item_id))
+            return True
         events, moves, pauses = _history(conn, item_id)
         actual = moves.get(key, key)
         if not first <= actual <= min(today, first + timedelta(days=6)):

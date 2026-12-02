@@ -10,7 +10,14 @@ router = APIRouter()
 
 
 def page(request: Request, error: str = "", status: int = 200):
-    return render(request, "dining.html", restaurants=repo.list_restaurants(),
+    restaurants = repo.list_restaurants()
+    selected = request.query_params.get("view", "all")
+    views = {"all": "全部", "wish": "想去", "visited": "去过"}
+    if selected not in views:
+        selected = "all"
+    visible = [r for r in restaurants if selected == "all" or r["status"] == selected]
+    return render(request, "dining.html", restaurants=visible, views=views, selected=selected,
+                  total=len(restaurants), visits=sum(r["visit_count"] for r in restaurants),
                   today=date.today().isoformat(), error=error, status_code=status)
 
 

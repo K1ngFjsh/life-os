@@ -1,37 +1,42 @@
 {% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}旅行{% endblock %}
 {% block content %}
-<h1>旅行</h1>
-{% if error %}<p role="alert" class="card">{{ error }}</p>{% endif %}
-<section class="card stack">
+<header class="module-heading">
+  <div><h1>旅行</h1><p>{{ total }} 段行程</p></div>
+  <a class="button" href="#add-trip">新建行程</a>
+</header>
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+<nav class="filter-pills" aria-label="按行程时间筛选">{% for k,label in views.items() %}<a href="/travel?view={{ k }}"{% if k == selected %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+<section class="record-stack" aria-label="行程安排">
+  {% for trip in trips %}
+  <article class="trip-record">
+    <div class="trip-date"><span>{{ trip.start_date[:4] }} / {{ trip.start_date[5:7] }}</span><strong>{{ trip.start_date[8:10] }}</strong></div>
+    <div class="trip-body">
+      <div class="record-top"><h2>{{ trip.title }}</h2><span class="record-status">{{ '已结束' if trip.end_date < today else ('进行中' if trip.start_date <= today else '计划中') }}</span></div>
+      <p class="muted">{{ trip.start_date }} 至 {{ trip.end_date }}</p>
+      {% if trip.stops %}<ol class="stop-sequence">{% for stop in trip.stops %}<li>{{ stop.name_zh or stop.name_en }} · {{ stop.country_iso2 }}</li>{% endfor %}</ol>
+      {% else %}<p class="muted">还没有停靠站。</p>{% endif %}
+      <form class="compact-entry" method="post" action="/travel/trips/{{ trip.id }}/stops">
+        {{ csrf_field(request) }}
+        <label class="field">城市名称<input name="city" maxlength="120" required></label>
+        <label class="field">国家或地区代码（两位英文字母）<input name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+        <button class="button" type="submit">添加停靠站</button>
+      </form>
+    </div>
+  </article>
+  {% else %}<p class="module-empty">{{ '还没有行程。创建后可以手动添加停靠站。' if selected == 'all' else '这里还没有符合条件的行程。' }}</p>{% endfor %}
+</section>
+<section class="entry-panel" id="add-trip">
   <h2>新建行程</h2>
   <form class="stack" method="post" action="/travel/trips">
     {{ csrf_field(request) }}
     <label class="field">行程名称<input name="title" maxlength="160" required></label>
-    <div class="grid">
+    <div class="entry-pair">
       <label class="field">出发日期<input type="date" name="start_date" required></label>
       <label class="field">结束日期<input type="date" name="end_date" required></label>
     </div>
     <button class="button" type="submit">创建行程</button>
   </form>
-</section>
-<section class="stack">
-  <h2>行程安排</h2>
-  {% for trip in trips %}
-  <article class="card stack">
-    <h3>{{ trip.title }}</h3><p>{{ trip.start_date }} 至 {{ trip.end_date }}</p>
-    {% if trip.stops %}
-    <ol>{% for stop in trip.stops %}<li>{{ stop.name_zh or stop.name_en }} · {{ stop.country_iso2 }}</li>{% endfor %}</ol>
-    {% else %}<p class="muted">还没有停靠站。</p>{% endif %}
-    <form class="stack" method="post" action="/travel/trips/{{ trip.id }}/stops">
-      {{ csrf_field(request) }}
-      <div class="grid">
-        <label class="field">城市名称<input name="city" maxlength="120" required></label>
-        <label class="field">国家或地区代码（两位英文字母）<input name="country_code" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" required></label>
-      </div>
-      <button class="button" type="submit">添加停靠站</button>
-    </form>
-  </article>
-  {% else %}<p class="card muted">还没有行程。创建后可以手动添加停靠站。</p>{% endfor %}
 </section>
 {% endblock %}
