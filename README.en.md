@@ -12,7 +12,7 @@ Open the dashboard timeline to switch between four illustrated activities. The c
 
 [![Dashboard with the timeline, upcoming tasks and module cards](docs/demo.png)](docs/demo.png)
 
-![Animated pixel scene](docs/scene.gif)
+<p align="center"><img src="docs/scene.gif" alt="Animated pixel scene"></p>
 
 | Cellar | Dining |
 | --- | --- |
