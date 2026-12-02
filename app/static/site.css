@@ -117,8 +117,12 @@ main > section { margin-bottom: 24px; }
   .topbar { gap: 10px; padding-inline: 12px; }
   .brand { font-size: 22px; }
   .primary-nav { max-width: 100%; flex-wrap: wrap; gap: 0; padding: 3px; border-radius: 18px; }
-  .primary-nav a { padding: 6px 8px; font-size: .79rem; }
+  .primary-nav a { padding: 7px 6px; font-size: .79rem; }
   .shell { padding: 16px 12px 44px; }
   .grid { gap: 10px; }
   .card { padding: 15px; }
+}
+
+@media (max-width: 359px) {
+  .primary-nav { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; text-align: center; }
 }
