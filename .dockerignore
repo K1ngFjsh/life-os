@@ -1,0 +1,10 @@
+# Only the application and locked dependencies belong in the build context.
+**
+!pyproject.toml
+!uv.lock
+!app/**/*.py
+!app/**/*.sql
+!app/templates/*.html
+!app/static/*.css
+!app/static/*.js
+!tools/container_entrypoint.py

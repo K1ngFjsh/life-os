@@ -10,13 +10,7 @@ Each module lives under `app/modules/` with its own routes and business logic. A
 
 You can build modules strictly for your own instance or share them with the community. Standalone module mounting is on the roadmap so other operators can enable community modules on demand.
 
-Until plug-in mounting lands, adding a module requires editing the source code:
-
-1. Follow the directory layout of `app/modules/remind/` when creating your module.
-2. Register the module identifier and navigation label in `app/web.py`. Define its URL routes in the module’s `routes.py`.
-3. Add the dashboard summary for your module in `app/main.py`, its icon in `app/templates/icons.html`, and its theme color in `app/static/site.css`.
-4. If the module persists data, register its table-creation script in `app/instance.py` and provide migrations for existing instances.
-5. Verify module operations, restarts, and backup/restore cycles using fictional data.
+Follow the [module development guide](docs/modules.en.md) to add a New Year countdown tile, run the module locally, and verify access in demo and private instances.
 
 ### Walking Through a Small Change
 
@@ -34,7 +28,7 @@ uv run --locked python -B -m unittest discover -s web_tests -v
 ```
 
 4. Review the change in a browser—and check mobile viewport widths for any UI edits.
-5. Open a pull request describing the affected modules, before-and-after behavior, and the test commands you ran along with their results. When attaching screenshots, capture them only from a fresh demo instance.
+5. Commit your change on your branch and push it to your GitHub fork. Open a pull request against `main` in `K1ngFjsh/life-os`. Describe the affected modules, the previous and new behavior, and the commands and results of your tests. Capture any screenshots from a fresh fictional demo.
 
 ### Data Hygiene & External Sources
 

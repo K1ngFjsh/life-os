@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from app.instance import InstanceError, open_instance
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, bind_host: str = "127.0.0.1") -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Run an isolated fictional demo.")
@@ -38,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"LIFE-OS {instance.mode}: {instance.url}", flush=True)
         if instance.mode == "private" and not owner_exists(instance) and instance.claim_file.is_file():
             print(f"Local one-time setup key file: {instance.claim_file}", flush=True)
-        uvicorn.run(application, host="127.0.0.1", port=args.port, workers=1,
+        uvicorn.run(application, host=bind_host, port=args.port, workers=1,
                     proxy_headers=bool(instance.public_origin), forwarded_allow_ips="127.0.0.1", server_header=False, access_log=False, log_level="warning")
     return 0
 

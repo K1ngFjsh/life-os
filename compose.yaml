@@ -1,0 +1,43 @@
+x-runtime: &runtime
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:mode=1777
+
+services:
+  demo:
+    <<: *runtime
+    command: ["demo"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [demo]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  private:
+    <<: *runtime
+    profiles: [private]
+    command: ["serve", "--port", "8001", "--data-dir", "/data"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    networks: [private]
+    volumes:
+      - private-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+networks:
+  demo:
+  private:
+
+volumes:
+  private-data:
