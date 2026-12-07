@@ -2,17 +2,24 @@
 
 [简体中文](README.md) | English
 
-**LIFE-OS** is an open-source, self-hosted personal assistant. The seven built-in modules in the initial release are **Cellar, Dining, Travel, Reminders, Credit Cards, Investment Signals, and News**. All records are stored in your own local SQLite database. You run your own instance, and none of the starter modules require maintainer accounts, API keys, or external services.
+**LIFE-OS is a self-hosted dashboard for everyday life.** Check what’s due today, log a card payment, and see where your next trip takes you. Your records live in a SQLite database on your own computer or server.
 
-[Run the demo](#quick-start) · [Deploy a private instance](#deploying-your-own-private-instance)
+**[Try it in your browser](https://k1ngfjsh.github.io/life-os/demo/?lang=en)** · [Watch the 30-second tour](https://k1ngfjsh.github.io/life-os/tour.mp4) · [Run with Docker](#quick-start) · [Build a module](docs/modules.en.md)
 
-### Dashboard and module gallery
+Try marking a reminder as done, then return to the dashboard to see the list change. The browser demo uses fictional records, requires no sign-in, and resets on reload. The self-hosted app runs without API keys or a maintainer account.
 
-Open the dashboard timeline to switch between four illustrated activities. The clock shows your device’s local time. Each screenshot comes from a fresh demo with fictional records. Select a preview to see the full image.
+<p align="center"><img src="docs/scene.gif" alt="Animated pixel scene"></p>
+
+### Seven starter modules
+
+**Cellar, Dining, Travel, Reminders, Credit Cards, Investment Signals, and News** share one dashboard. Open the timeline to explore four pixel scenes. The clock follows your device’s local time.
+
+<details>
+<summary>Full dashboard screenshot</summary>
 
 [![Dashboard with the timeline, upcoming tasks and module cards](docs/demo.png)](docs/demo.png)
 
-<p align="center"><img src="docs/scene.gif" alt="Animated pixel scene"></p>
+</details>
 
 | Cellar | Dining |
 | --- | --- |
@@ -30,13 +37,25 @@ Open the dashboard timeline to switch between four illustrated activities. The c
 
 <a href="docs/screenshots/news.png"><img src="docs/screenshots/news.png" alt="News" width="480"></a>
 
-### Module Extensibility Roadmap
+### Extend your instance
 
-In future releases, you will be able to write your own modules and mount them into your LIFE-OS instance, or pick up modules shared by the community—for example, writing a houseplant care tracker for yourself and adding a community-built reading log.
+Today you can add a module in source code. The [module guide](docs/modules.en.md) walks through adding a New Year countdown, from the first route to a dashboard tile and tests. The [contributing guide](CONTRIBUTING.en.md) covers sharing your changes.
 
-For now, adding a new module requires modifying the source code. See the [Contributing Guide](CONTRIBUTING.en.md) to get started.
+The roadmap includes mounting your own modules or choosing community modules without editing the core. You could write a houseplant tracker and add a reading log from another contributor. AI chat is a future direction. The current release uses manual entries and local queries.
 
 ### Quick Start
+
+With Git and Docker Compose v2 installed, run:
+
+```bash
+git clone https://github.com/K1ngFjsh/life-os.git
+cd life-os
+docker compose up --build demo
+```
+
+Open [the local demo](http://127.0.0.1:8000). Press Ctrl+C to stop it. For a persistent instance with its own account and data volume, follow the [Docker deployment guide](docs/docker.en.md).
+
+#### Run locally with Python
 
 Make sure you have **Python 3.12** and **uv** installed, then run the following commands from the repository root (dependencies are downloaded from public PyPI if they are not already cached):
 
@@ -70,6 +89,8 @@ Once the demo is running, try out each module hands-on:
 > **Note:** All demo data is generated locally, and your browser talks only to your own instance. The first release focuses on manual entry and local lookup.
 
 ### Deploying Your Own Private Instance
+
+For Docker, follow the [private instance instructions](docs/docker.en.md). The commands below use Python and uv.
 
 Create a new directory outside the repository to store live data:
 
