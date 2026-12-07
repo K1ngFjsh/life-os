@@ -2,13 +2,45 @@
 
 [简体中文](README.md) | English
 
-**LIFE-OS is a self-hosted dashboard for everyday life.** Check what’s due today, log a card payment, and see where your next trip takes you. Your records live in a SQLite database on your own computer or server.
+## A Self-Hosted Personal Database for AI Assistants
+
+**AI evolves. Your data stays yours.**
+
+When you switch AI assistants, should you have to explain your next trip, your restaurant wish list, and which bills you’ve already paid all over again?
+
+LIFE-OS organizes those records by date, place, and status in a SQLite database on your own computer or server. Your records stay with you when you change models. The goal is to let you choose what an assistant can read and revoke that access at any time.
+
+**Available today** · Enter and look up records in the web app and back up your database. You don’t need API keys or an account with the maintainer. AI assistant integrations are planned.
 
 **[Try it in your browser](https://k1ngfjsh.github.io/life-os/demo/?lang=en)** · [Watch the 30-second tour](https://k1ngfjsh.github.io/life-os/tour.mp4) · [Run with Docker](#quick-start) · [Build a module](docs/modules.en.md)
 
-Try marking a reminder as done, then return to the dashboard to see the list change. The browser demo uses fictional records, requires no sign-in, and resets on reload. The self-hosted app runs without API keys or a maintainer account.
+Try completing a reminder and check the dashboard. The demo uses fictional data, needs no sign-in, and resets on reload.
 
 <p align="center"><img src="docs/scene.gif" alt="Animated pixel scene"></p>
+
+### One trip, three modules, one question
+
+> What do I need to do while I’m away, and which cards haven’t I marked as paid?
+
+Suppose Travel shows a trip from June 10 to 14. Reminders has an appointment to confirm by June 12. In Credit Cards, your Camellia card is due on June 13 and has no payment recorded for this cycle.
+
+Today you can check those three modules yourself. With your permission, a future assistant could use the trip dates to find open reminders and card payments due while you’re away. Its answer might look like this.
+
+> Confirm your appointment by June 12. Your Camellia card is due June 13, and you haven’t marked it as paid in LIFE-OS.
+
+This example is fictional. Payment status comes from your entries. LIFE-OS doesn’t check your bank account.
+
+### How an assistant could use your records
+
+```mermaid
+flowchart TD
+    M["Seven starter modules"] --> D[("Your SQLite database")]
+    X["Personal or community modules"] --> D
+    D -.-> P["Read-only access by module (planned)"]
+    P -.-> A["An AI assistant you choose (planned)"]
+```
+
+Each person runs their own database. Start with the seven built-in modules, build more for your own routines, or maintain them with the community.
 
 ### Seven starter modules
 
@@ -37,11 +69,15 @@ Try marking a reminder as done, then return to the dashboard to see the list cha
 
 <a href="docs/screenshots/news.png"><img src="docs/screenshots/news.png" alt="News" width="480"></a>
 
-### Extend your instance
+### Building modules and connecting AI assistants
 
-Today you can add a module in source code. The [module guide](docs/modules.en.md) walks through adding a New Year countdown, from the first route to a dashboard tile and tests. The [contributing guide](CONTRIBUTING.en.md) covers sharing your changes.
+**Available today** · The [module guide](docs/modules.en.md) walks you through adding a New Year countdown in source code, from the first route to a dashboard tile and tests. The [contributing guide](CONTRIBUTING.en.md) explains how to share your changes.
 
-The roadmap includes mounting your own modules or choosing community modules without editing the core. You could write a houseplant tracker and add a reading log from another contributor. AI chat is a future direction. The current release uses manual entries and local queries.
+**On the roadmap**
+
+1. Provide a Model Context Protocol (MCP) server for compatible assistants. Start with read-only queries and let you grant or revoke access to individual modules.
+2. Support questions across modules and natural language entry. Ask for confirmation before changing important records.
+3. Let you add your own modules or install community modules without editing the core. For example, build a plant care tracker and install a reading log from another contributor.
 
 ### Quick Start
 
