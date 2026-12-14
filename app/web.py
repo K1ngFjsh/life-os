@@ -21,4 +21,5 @@ templates.env.globals.update(csrf_field=csrf_field, navigation=MODULES)
 
 
 def render(request: Request, template: str, *, status_code: int = 200, **context):
+    context.setdefault("navigation", request.app.state.navigation)
     return templates.TemplateResponse(request, template, context, status_code=status_code)

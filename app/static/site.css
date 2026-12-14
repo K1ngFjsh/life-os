@@ -20,6 +20,7 @@
 [data-module="cards"] { --accent: #9b570e; --tint: #f6ebdc; }
 [data-module="signals"] { --accent: #2d704e; --tint: #e6eee9; }
 [data-module="news"] { --accent: #346873; --tint: #e6eef0; }
+[data-module="subscriptions"] { --accent: #116659; --tint: #e3f2ec; }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
@@ -125,4 +126,10 @@ main > section { margin-bottom: 24px; }
 
 @media (max-width: 359px) {
   .primary-nav { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; text-align: center; }
+}
+@media (max-width: 680px) {
+  .primary-nav:has(a[href="/subscriptions"]) {
+    display: flex; width: 100%; max-width: 100%; flex-wrap: wrap; gap: 0; border-radius: 18px;
+  }
+  .primary-nav:has(a[href="/subscriptions"]) a { flex: 0 0 20%; text-align: center; padding-inline: 0; }
 }

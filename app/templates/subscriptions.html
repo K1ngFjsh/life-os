@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}订阅与续费{% endblock %}
+{% block head %}
+<script src="/static/subscriptions.js" defer></script>
+<link rel="stylesheet" href="/static/modules.css">
+<link rel="stylesheet" href="/static/subscriptions.css">
+{% endblock %}
+{% macro options(choices, current) %}
+  {% for value, label in choices.items() %}
+  <option value="{{ value }}"{% if current == value %} selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+{% endmacro %}
+{% macro editor(data, key=none) %}
+<form class="sub-editor" action="/subscriptions/{% if key %}{{ key }}/edit{% else %}new{% endif %}" method="post">
+  {{ csrf_field(request) }}
+  {% if key %}<input type="hidden" name="version" value="{{ data.version }}">
+  {% else %}<input type="hidden" name="token" value="{{ data.token }}">{% endif %}
+  <label>订阅名称<input name="name" value="{{ data.name }}" placeholder="例如，青屿云盘" maxlength="80" required></label>
+  <label>消费方向<select name="category">{{ options(categories, data.category) }}</select></label>
+  <label>每期金额<input name="amount" value="{{ data.amount }}" placeholder="0.00" inputmode="decimal" maxlength="12" required></label>
+  <label>币种<select name="currency">{% for c in currencies %}<option{% if c == data.currency %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+  <label>扣款频率<select name="frequency">{{ options(frequencies, data.frequency) }}</select></label>
+  <label>支付方式<select name="payment" required><option value="">请选择</option>{{ options(methods, data.payment) }}</select></label>
+  <label>首次扣款日<input type="date" name="anchor" value="{{ data.anchor }}" min="1900-01-01" max="2100-12-31" required></label>
+  <label>续费状态<select name="status">{{ options(states, data.status) }}</select></label>
+  <label>最晚取消日（试用必填）<input type="date" name="cancel_by" value="{{ data.cancel_by or '' }}" min="1900-01-01" max="2100-12-31"></label>
+  <footer><small>试用请填转付费后的金额和首次扣款日。更改状态仅更新本地记录。</small>
+    <button type="submit">{{ '保存更改' if key else '保存订阅' }}</button>
+  </footer>
+</form>
+{% endmacro %}
+{% macro symbol(name) %}
+<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == 'learning' %}<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+{% elif name == 'cloud' %}<path d="M6 18a4.5 4.5 0 0 1-.3-9A6.6 6.6 0 0 1 18.5 10a4 4 0 0 1-.5 8Z"/>
+{% elif name == 'media' %}<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>
+{% elif name == 'health' %}<path d="M3 12h4l3-7 4 14 3-7h4M4 7a5 5 0 0 1 8-2 5 5 0 0 1 8 2M6 16l6 5 6-5"/>
+{% elif name == 'life' %}<path d="M4 9h16l1 12H3ZM9 11V6a3 3 0 0 1 6 0v5"/>
+{% elif name == 'tools' %}<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M9 10v9"/>
+{% elif name == 'filter' %}<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>
+{% elif name == 'search' %}<circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/>
+{% elif name == 'alert' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>
+{% elif name == 'edit' %}<path d="m15 5 4 4m-15 7L17 3l4 4L8 20l-5 1ZM13 21h8"/>
+{% else %}<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M7 2v5m10-5v5M3 10h18m-13 5h3"/>
+{% endif %}</svg>
+{% endmacro %}
+{% macro mix(chart, mode) %}
+{% set rows = chart[mode] %}
+<div class="mix-body" data-mix="{{ mode }}"{% if mode == 'category' %} hidden{% endif %}>
+  <div class="ring">
+    <svg viewBox="0 0 160 160" aria-hidden="true">
+      {% for part in rows %}
+      {% set gap = [1.05, part.share * 0.08]|min if rows|length > 1 else 0 %}
+      <circle class="ink-{{ loop.index0 % 10 }}" cx="80" cy="80" r="65" pathLength="100"
+              fill="none" stroke="currentColor" stroke-width="23"
+              stroke-dasharray="{{ part.share - gap }} {{ 100 - part.share + gap }}"
+              stroke-dashoffset="{{ -part.offset }}" transform="rotate(-90 80 80)"/>
+      {% endfor %}
+    </svg>
+    <div><strong>{{ chart.count }} 笔</strong><span>{{ chart.code }}</span></div>
+  </div>
+  <div class="legend">
+    {% for part in rows %}
+    <button type="button" class="legend-row" data-field="{{ mode }}" data-key="{{ part.key }}"
+            data-label="{{ part.label }}" data-price="{{ part.amount }}" aria-pressed="false">
+      <i class="ink-{{ loop.index0 % 10 }}"></i>
+      <span>{{ part.label|replace('信用卡 · ', '') }}<small>{{ part.count }} 笔 · {{ '%.1f'|format(part.share) }}%</small></span>
+      <b>{{ part.amount }}</b>
+    </button>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+{% block content %}
+{% set filtered = q or payment or frequency or category or status != 'all' %}
+<header class="sub-heading">
+  <div><h1>订阅与续费</h1><p>{{ start.strftime('%Y.%m.%d') }} 至 {{ end.strftime('%Y.%m.%d') }}{% if period == 'year' %} · 本月从今天起算{% endif %}</p></div>
+  <form class="periods" action="/subscriptions" method="get" aria-label="预测时段">
+    {% for key, value in [('q',q), ('payment',payment), ('status',status), ('category',category), ('frequency',frequency)] if value and value != 'all' %}
+    <input type="hidden" name="{{ key }}" value="{{ value }}">
+    {% endfor %}
+    {% for value, label in periods.items() %}
+    <button name="period" value="{{ value }}" aria-pressed="{{ 'true' if value == period else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </form>
+  <a class="button add-link" href="#add-subscription">＋ 新增订阅</a>
+</header>
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if filtered %}<div class="applied">筛选结果
+  {% for label in [q, methods.get(payment), states.get(status), categories.get(category), frequencies.get(frequency)] if label %}<span>{{ label }}</span>{% endfor %}
+  <a href="/subscriptions?period={{ period }}">清除筛选 ×</a>
+</div>{% endif %}
+{% if charts %}
+{% set selected_currency = selected_currency|default(charts[0].code) %}
+<section class="visuals" aria-label="预计扣款分析">
+  <div class="timeline-panel">
+    <div class="money-row">
+      <div class="currency-tabs" aria-label="选择分析币种">
+        {% for code, amount in amounts %}
+        <button data-code="{{ code }}" type="button" aria-pressed="{{ 'true' if code == selected_currency else 'false' }}"><span>{{ code }}</span> <strong>{{ amount }}</strong></button>
+        {% endfor %}
+      </div>
+      <span class="forecast-label">预计扣款</span>
+    </div>
+    {% for chart in charts %}
+    <div class="timeline" data-currency="{{ chart.code }}"{% if chart.code != selected_currency %} hidden{% endif %}>
+      {% if not chart.count %}
+      <div class="empty-forecast">
+        <p>这段时间没有 {{ chart.code }} 扣款</p>
+        <a href="#sub-{{ chart.upcoming.id }}">{{ chart.upcoming.name }} · 下次预计扣款 {{ chart.upcoming.due }} ›</a>
+      </div>
+      {% else %}
+      <div class="timeline-caption">
+        <span>{{ chart.services }} 项订阅 · {{ chart.count }} 笔扣款</span>
+        <button type="button" data-all>全部明细 ↗</button>
+      </div>
+      <div class="chart-area">
+      <div class="axis" aria-hidden="true">{% for tick in chart.ticks %}<span>{{ tick }}</span>{% endfor %}</div>
+      <div class="plot {{ 'months' if period == 'year' else 'days' }}" aria-label="{{ chart.code }} 按{{ '月' if period == 'year' else '日' }}预计扣款">
+        {% for bar in chart.bars %}
+        {% set label = bar.date.strftime('%Y年%m月' if period == 'year' else '%Y年%m月%d日') %}
+        {% set tick = bar.date.strftime('%m月' if period == 'year' else '%m/%d') %}
+        <div class="plot-cell">
+          {% if bar.count %}
+          <button class="bar" type="button" data-field="bucket" data-key="{{ bar.key }}" data-minor="{{ bar.minor }}" data-label="{{ label }}" data-price="{{ bar.amount }}"
+                  aria-pressed="false" aria-label="{{ label }}，{{ bar.count }} 笔，{{ chart.code }} {{ bar.amount }}">
+            <svg viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true">
+              <rect x="0" y="{{ 100 - bar.height }}" width="20" height="{{ bar.height }}" rx="3" ry="3"/>
+              <rect class="portion" x="0" y="100" width="20" height="0" rx="3" ry="3"/>
+            </svg>
+            <span class="point-info">{{ tick }} · {{ bar.count }} 笔<br>{{ chart.code }} {{ bar.amount }}</span>
+          </button>
+          {% else %}<div class="zero"></div>{% endif %}
+          {% if (period == 'year' and loop.index0 % 2 == 0) or (period != 'year' and loop.index0 % 5 == 0 and loop.revindex > 2) %}
+          <small>{{ tick }}</small>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="mix-panel">
+    <div class="mix-head"><h2>支出构成</h2><div class="mix-switch" aria-label="分析维度">
+      <button data-mode="payment" type="button" aria-pressed="true">付款方式</button>
+      <button data-mode="category" type="button" aria-pressed="false">消费方向</button>
+    </div></div>
+    {% for chart in charts %}
+    <div data-currency="{{ chart.code }}"{% if chart.code != selected_currency %} hidden{% endif %}>
+      {% if chart.count %}
+      {{ mix(chart, 'payment') }}
+      {{ mix(chart, 'category') }}
+      {% else %}
+      <p class="muted empty-forecast">{{ chart.code }} · 0 笔扣款，暂无支出占比。</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+<details class="event-detail">
+  <summary>查看扣款明细</summary>
+  <header><h2 tabindex="-1">扣款明细</h2><button type="button" class="quiet" data-close>收起 ×</button></header>
+  <div class="event-rows">
+    {% for due, item in events %}
+    <a href="#sub-{{ item.id }}" class="sub-event" data-currency-code="{{ item.currency }}" data-minor="{{ item.amount_minor }}"
+       data-bucket="{{ due.strftime('%Y-%m' if period == 'year' else '%Y-%m-%d') }}"
+       data-payment="{{ item.payment }}" data-category="{{ item.category }}">
+      <time datetime="{{ due }}">{{ due }}</time><span>{{ item.name }}</span>
+      <span>{{ item.method }}</span><strong>{{ item.currency }} {{ item.price }}</strong>
+    </a>
+    {% endfor %}
+  </div>
+</details>
+{% else %}<p class="module-empty">所选时段内没有预计扣款。</p>{% endif %}
+{% if deadlines %}<aside class="watch-list" aria-label="取消期限">
+  {% for name, date_label, state, target in deadlines %}
+  <a href="{{ target }}">{{ symbol('alert') }}<b>{{ name }}</b><span>{{ date_label }} · {{ state }}</span><em>查看 ›</em></a>
+  {% endfor %}
+</aside>{% endif %}
+<div class="library-head">
+  <h2>{{ '筛选结果' if filtered else '全部订阅' }} <span>{{ items|length }}</span></h2>
+  <form class="sub-filters" action="/subscriptions" method="get" role="search">
+    <input type="hidden" name="period" value="{{ period }}">
+    <label>{{ symbol('search') }}<input type="search" name="q" aria-label="搜索订阅" placeholder="搜索订阅" value="{{ q }}" maxlength="80"></label>
+    <details class="filters-pop">
+      <summary>{{ symbol('filter') }}筛选</summary>
+      <div class="filter-body">
+        <label>付款方式<select name="payment"><option value="">全部支付方式</option>{{ options(methods, payment) }}</select></label>
+        <label>消费方向<select name="category"><option value="">全部方向</option>{{ options(categories, category) }}</select></label>
+        <label>扣款频率<select name="frequency"><option value="">全部频率</option>{{ options(frequencies, frequency) }}</select></label>
+        <label>续费状态<select name="status">{{ options({'all':'全部状态'}, status) }}{{ options(states, status) }}</select></label>
+        <button type="submit">应用筛选</button>
+      </div>
+    </details>
+  </form>
+</div>
+<section class="sub-list" aria-label="订阅清单">
+  {% if items %}<div class="row-titles"><span>服务名称</span><span>每期金额</span><span>付款方式</span><span>下次扣款</span><span>状态</span></div>{% endif %}
+  {% for item in items %}
+  <article id="sub-{{ item.id }}" class="sub-record">
+    <div class="sub-info">
+      <div class="sub-name"><span class="service-icon t-{{ item.category }}">{{ symbol(item.category) }}</span>
+        <div><h3>{{ item.name }}</h3><small>{{ categories[item.category] }}</small></div>
+      </div>
+      <div class="price"><strong>{{ item.currency }} {{ item.price }}</strong><small>{{ frequencies[item.frequency] }}</small></div>
+      <div class="method">{{ item.method }}</div>
+      <div class="next-date">{{ item.due or '—' }}{% if item.deadline %}<small>最晚 {{ item.deadline }} 取消</small>{% endif %}</div>
+      <div class="state"><span class="{{ item.status }}">{{ item.state }}</span></div>
+    </div>
+    <details class="sub-edit"{% if item.id == editing %} open{% endif %}>
+      <summary aria-label="编辑{{ item.name }}">{{ symbol('edit') }}</summary>
+      {% if item.id == editing %}<p role="alert">{{ error }}</p>{% endif %}
+      {{ editor(item.draft or item, item.id) }}
+    </details>
+  </article>
+  {% else %}<p class="module-empty">没有符合条件的订阅。<a href="/subscriptions">查看全部</a></p>{% endfor %}
+</section>
+<details id="add-subscription"{% if error and not editing %} open{% endif %}>
+  <summary>新增订阅</summary>{{ editor(new) }}
+</details>
+{% endblock %}

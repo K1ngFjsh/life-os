@@ -127,9 +127,18 @@ def _dashboard(today: date) -> dict:
     return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts)
 
 
-def create_app(instance) -> FastAPI:
+def create_app(instance, *, subscriptions_demo=False) -> FastAPI:
+    if subscriptions_demo and instance.mode != "demo":
+        raise ValueError("Subscriptions require a demo instance.")
     app = FastAPI(title="LIFE-OS", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.instance = instance
+    app.state.navigation = MODULES
+    if subscriptions_demo:
+        from app.modules.subscriptions import repo as subscriptions
+
+        with db.use_space(instance.database):
+            subscriptions.initialize()
+        app.state.navigation += (("subscriptions", "订阅"),)
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
     @app.get("/favicon.ico")
@@ -140,9 +149,19 @@ def create_app(instance) -> FastAPI:
     def home(request: Request):
         now = datetime.now()
         greeting = "早上好" if now.hour < 12 else "下午好" if now.hour < 18 else "晚上好"
-        return render(request, "home.html", today=now.date(), greeting=greeting, **_dashboard(now.date()))
+        today = now.date()
+        dashboard = _dashboard(today)
+        if subscriptions_demo:
+            items, _ = subscriptions.snapshot(today)
+            running = [item for item in items if item["due"]]
+            alerts = subscriptions.alerts(running, today)
+            dashboard["subscription_alerts"] = alerts
+            detail = (f"{running[0]['name']} · {running[0]['due']} 预计扣款"
+                      if running else "暂无预计扣款")
+            dashboard["tiles"]["subscriptions"] = Tile(len(running), "项待续费", detail, len(alerts))
+        return render(request, "home.html", today=today, greeting=greeting, **dashboard)
 
-    for slug, _ in MODULES:
+    for slug, _ in app.state.navigation:
         routes = import_module(f"app.modules.{slug}.routes")
         app.include_router(routes.router)
 
