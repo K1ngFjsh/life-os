@@ -10,13 +10,18 @@ import time
 from contextlib import closing
 from urllib.parse import parse_qs, urlsplit
 
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
+from app import db
 from app.instance import Instance
+from app.modules.access import repo as access
 
 ITERATIONS = 600_000
+# These paths use a key of their own instead of the owner's browser session.
+KEYED_PATHS = {"/mcp": "reader", "/api/inbox/": "writer"}
 SESSION_SECONDS = 14 * 24 * 3600
 MAX_FORM_BYTES = 512 * 1024
 
@@ -116,6 +121,19 @@ def _same_origin(request: Request, origin_expected: str) -> bool:
         return False
 
 
+def _keyed(path: str) -> str | None:
+    return next((kind for prefix, kind in KEYED_PATHS.items()
+                 if path == prefix or prefix.endswith("/") and path.startswith(prefix)), None)
+
+
+def _key(instance: Instance, request: Request, kind: str) -> dict | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        return None
+    with db.use_space(instance.database):
+        return access.authenticate(token.strip(), kind)
+
+
 class InstanceSecurity:
     def __init__(self, app, instance: Instance):
         self.app = app
@@ -138,6 +156,25 @@ class InstanceSecurity:
         if (len(hosts) != 1 or hosts[0].lower() not in self.hosts
                 or instance.public_origin and scope["scheme"] != "https"):
             return await PlainTextResponse("请求的主机或协议与实例设置不符。", 400)(scope, receive, send)
+        kind = _keyed(scope["path"])
+        if kind:
+            origin = request.headers.get("origin")
+            if origin is not None and origin != (instance.public_origin or scope["scheme"] + "://" + hosts[0].lower()):
+                return await PlainTextResponse("来源不符。", 403)(scope, receive, send)
+            key = await run_in_threadpool(_key, instance, request, kind)
+            if key is None:
+                return await PlainTextResponse("钥匙无效或已收回。", 401, {"WWW-Authenticate": "Bearer"})(
+                    scope, receive, send)
+            scope.setdefault("state", {})["reader" if kind == "reader" else "device"] = key
+
+            async def private_send(message):
+                if message["type"] == "http.response.start":
+                    headers = MutableHeaders(scope=message)
+                    headers["Cache-Control"] = "no-store"
+                    headers["X-Content-Type-Options"] = "nosniff"
+                await send(message)
+
+            return await self.app(scope, receive, private_send)
         session = request.cookies.get(_session_cookie(instance), "")
         request.state.user = _user(instance, session) if instance.mode == "private" else None
         seed_name = "lifeos_browser_" + instance.identifier

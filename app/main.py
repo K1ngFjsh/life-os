@@ -7,7 +7,8 @@ from importlib import import_module
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import accounts, db
+from app import accounts, db, mcp_server
+from app.modules.access import routes as access_routes
 from app.modules.cards import repo as cards_repo
 from app.modules.remind import repo as reminder_repo
 from app.web import MODULES, ROOT, render
@@ -73,6 +74,11 @@ def _dashboard(today: date) -> dict:
         """, (today.isoformat(), today.isoformat())).fetchone()
         reminders = conn.execute("SELECT count(*) FROM remind_items WHERE archived = 0").fetchone()[0]
         signal = conn.execute("SELECT date, exposure, close FROM signal_days ORDER BY date DESC LIMIT 1").fetchone()
+        approvals = conn.execute("SELECT count(*), max(at_ms) FROM approval_records").fetchone()
+        waiting = conn.execute("SELECT count(*) FROM pending_items WHERE status = 'open'").fetchone()[0]
+        session = conn.execute(
+            "SELECT exercise, day, (SELECT count(*) FROM training_sessions) AS total "
+            "FROM training_sessions ORDER BY day DESC, id DESC LIMIT 1").fetchone()
         news_count = conn.execute("SELECT count(*) FROM news_items").fetchone()[0]
         news = conn.execute("""
             SELECT id, title, source FROM news_items ORDER BY published_at DESC, id DESC LIMIT 1
@@ -122,6 +128,11 @@ def _dashboard(today: date) -> dict:
                        reminder_detail, len(reminder_alerts)),
         "cards": card_tile,
         "signals": signal_tile,
+        "approvals": Tile(approvals[0], "条", f"最近 {datetime.fromtimestamp(approvals[1] / 1000):%Y-%m-%d %H:%M}"
+                          if approvals[0] else "AI 请求的决定会记在这里"),
+        "pending": Tile(waiting, "件", "等你点过才入库" if waiting else "没有等你确认的扫描", waiting),
+        "training": Tile(session["total"], "次", f"最近：{session['exercise']} · {session['day']}")
+        if session else Tile(0, "次", "还未记录训练"),
         "news": Tile(news_count, "篇", news["source"] if news else "还未收录新闻"),
     }
     return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts)
@@ -145,6 +156,8 @@ def create_app(instance) -> FastAPI:
     for slug, _ in MODULES:
         routes = import_module(f"app.modules.{slug}.routes")
         app.include_router(routes.router)
+    app.include_router(access_routes.router)
+    mcp_server.install(app, instance)
 
     @app.middleware("http")
     async def select_space(request, call_next):

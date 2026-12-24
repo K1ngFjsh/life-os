@@ -10,7 +10,7 @@ When you switch AI assistants, should you have to explain your next trip, your r
 
 LIFE-OS organizes those records by date, place, and status in a SQLite database on your own computer or server. Your records stay with you when you change models. The goal is to let you choose what an assistant can read and revoke that access at any time.
 
-**Available today** · Enter and look up records in the web app and back up your database. You don’t need API keys or an account with the maintainer. AI assistant integrations are planned.
+**Available today** · Enter and look up records in the web app and back up your database. You don’t need API keys or an account with the maintainer. AI assistants can [query the modules you share, read-only](docs/ai-access.en.md). Everything is off by default.
 
 **[Try it in your browser](https://k1ngfjsh.github.io/life-os/demo/?lang=en)** · [Watch the 30-second tour](https://k1ngfjsh.github.io/life-os/tour.mp4) · [Run with Docker](#quick-start) · [Build a module](docs/modules.en.md)
 
@@ -36,8 +36,8 @@ This example is fictional. Payment status comes from your entries. LIFE-OS doesn
 flowchart TD
     M["Seven starter modules"] --> D[("Your SQLite database")]
     X["Personal or community modules"] --> D
-    D -.-> P["Read-only access by module (planned)"]
-    P -.-> A["An AI assistant you choose (planned)"]
+    D --> P["Read-only access by module"]
+    P --> A["An AI assistant you choose"]
 ```
 
 Each person runs their own database. Start with the seven built-in modules, build more for your own routines, or maintain them with the community.
@@ -73,11 +73,12 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Available today** · The [module guide](docs/modules.en.md) walks you through adding a New Year countdown in source code, from the first route to a dashboard tile and tests. The [contributing guide](CONTRIBUTING.en.md) explains how to share your changes.
 
+**Connect an AI assistant** · Compatible assistants can query the modules you grant through the Model Context Protocol (MCP), read-only. See [AI access](docs/ai-access.en.md).
+
 **On the roadmap**
 
-1. Provide a Model Context Protocol (MCP) server for compatible assistants. Start with read-only queries and let you grant or revoke access to individual modules.
-2. Support questions across modules and natural language entry. Ask for confirmation before changing important records.
-3. Let you add your own modules or install community modules without editing the core. For example, build a plant care tracker and install a reading log from another contributor.
+1. Support questions across modules and natural language entry. Ask for confirmation before changing important records.
+2. Let you add your own modules or install community modules without editing the core. For example, build a plant care tracker and install a reading log from another contributor.
 
 ### Quick Start
 
@@ -171,7 +172,7 @@ LIFE-OS continues listening only on loopback while Caddy handles HTTPS. For long
 
 ### Backup, Restore & Upgrades
 
-Records from all seven modules and local account credentials live in `<data-dir>/instance/space.sqlite3`. Once your account is initialized, you can back up to a new (non-existent) target directory whose parent directory already exists:
+Module records and local account credentials live in `<data-dir>/instance/space.sqlite3`. Once your account is initialized, you can back up to a new (non-existent) target directory whose parent directory already exists:
 
 ```bash
 # Create a backup
@@ -192,7 +193,8 @@ Sign in to the restored instance with your existing account to verify your recor
 2. Back up your live instance first.
 3. Test the new release against a restored copy before touching production.
 4. Stop the old process, install the new locked dependencies (`uv sync --locked`), and restart against your original data directory.
-5. If a rollback crosses a database schema change, restore both the matching code version and the matching backup together.
+5. If the new version says the data comes from an older version, point the service at the directory restored in step 3. Restoring upgrades the copy and leaves the original usable with the old code.
+6. If a rollback crosses a database schema change, restore both the matching code version and the matching backup together.
 
 ### Development & Verification
 

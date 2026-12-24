@@ -22,6 +22,7 @@
     {% endif %}
     <div class="instance-status">
       <span class="instance-label"><span class="indicator" aria-hidden="true"></span>{{ '虚构数据演示' if request.app.state.instance.mode == 'demo' else '私人实例' }}</span>
+      <a href="/access"{% if module == 'access' %} aria-current="page"{% endif %}>AI 授权</a>
       {% if request.state.user and request.app.state.instance.mode != 'demo' %}
       <form action="/logout" method="post">{{ csrf_field(request) }}<button class="quiet" type="submit">退出登录</button></form>
       {% endif %}

@@ -6,14 +6,17 @@ LIFE-OS 通过公开 PyPI 安装运行与开发依赖。各依赖包的精确版
 
 | 主要许可证 | 软件包 |
 | :--- | :--- |
-| **MIT** | `annotated-doc`、`annotated-types`、`anyio`、`fastapi`、`h11`、`pydantic`、`pydantic-core`、`typing-inspection` |
-| **BSD-3-Clause** | `click`、`httpcore`、`httpx`、`idna`、`Jinja2`、`MarkupSafe`、`starlette`、`uvicorn` |
+| **MIT** | `annotated-doc`、`annotated-types`、`anyio`、`fastapi`、`h11`、`pydantic`、`pydantic-core`、`typing-inspection`、`attrs`、`jsonschema`、`jsonschema-specifications`、`mcp`、`mcp-types`、`pyjwt`、`referencing`、`rpds-py`、`truststore` |
+| **MIT-0** | `cffi` |
+| **BSD-3-Clause** | `click`、`httpcore`、`httpx`、`idna`、`Jinja2`、`MarkupSafe`、`starlette`、`uvicorn`、`httpcore2`、`httpx2`、`pycparser`、`sse-starlette` |
+| **Apache-2.0 OR BSD-3-Clause** | `cryptography` |
 | **Apache-2.0** | `opentelemetry-api`、`python-multipart` |
 | **MPL-2.0** | `certifi` |
 | **PSF-2.0** | `typing-extensions` |
 
 **补充说明：**
 
+- `mcp` 及其依赖用于 AI 只读接口。`pywin32` 只在 Windows 安装，`httpx2-jsfetch` 只在浏览器版 Python 安装，许可证见各自发行包。
 - HTTP 客户端（`httpx` / `httpcore`）仅用于本地 Web 测试。
 - 前端页面完全基于本地 HTML、CSS、JavaScript 与系统字体构建，无外部 CDN 依赖。
 - 演示记录与示例新闻均由项目从零原创构造。

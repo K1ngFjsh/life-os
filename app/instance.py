@@ -13,9 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 APP = Path(__file__).resolve().parent
-MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
+FORMAT_1_MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
+MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
 APPLICATION_ID = 0x4C4F5331
-FORMAT = 1
+FORMAT = 2
 SQLITE_FILE = "space.sqlite3"
 CLAIM_FILE = "setup-key.txt"
 AUTH_SCHEMA = """
@@ -102,6 +103,23 @@ def local_path(value: str | Path) -> Path:
     return canonical
 
 
+def module_schemas(modules: tuple[str, ...]) -> str:
+    return "\n".join((APP / "modules" / name / "schema.sql").read_text(encoding="utf-8") for name in modules)
+
+
+def upgrade(conn: sqlite3.Connection) -> None:
+    """Add the tables introduced in format 2. Existing tables and rows are left as they are."""
+    if conn.execute("PRAGMA user_version").fetchone()[0] != 1:
+        return
+    added = tuple(name for name in MODULES if name not in FORMAT_1_MODULES)
+    try:
+        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + "\nPRAGMA user_version = 2;\nCOMMIT;")
+    except sqlite3.Error:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+
+
 def _check_storage(storage: Path) -> None:
     allowed = {SQLITE_FILE, CLAIM_FILE, SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
     if storage.is_symlink() or storage.is_junction() or not storage.is_dir():
@@ -120,9 +138,7 @@ def _initialize(storage: Path, mode: str) -> None:
     with closing(sqlite3.connect(database)) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
-        schemas = [APP / "core" / "schema.sql"]
-        schemas.extend(APP / "modules" / module / "schema.sql" for module in MODULES)
-        ddl = "\n".join(path.read_text(encoding="utf-8") for path in schemas)
+        ddl = (APP / "core" / "schema.sql").read_text(encoding="utf-8") + "\n" + module_schemas(MODULES)
         claim = secrets.token_urlsafe(32) if mode == "private" else ""
         digest = hashlib.sha256(claim.encode("ascii")).hexdigest() if claim else None
         with conn:
@@ -149,8 +165,12 @@ def _open_existing(storage: Path, mode: str, port: int, public_origin: str | Non
     # are immutable; inspect only that file before opening it for normal writes.
     try:
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
-            if (conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
-                    or conn.execute("PRAGMA user_version").fetchone()[0] != FORMAT):
+            version = conn.execute("PRAGMA user_version").fetchone()[0]
+            known = conn.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID
+            if known and version == 1:
+                raise InstanceError("这份数据来自旧版本。请先用 app.backup save 备份，再用 restore 恢复到新目录，"
+                                    "恢复时会自动升级。原目录不会改动。")
+            if not known or version != FORMAT:
                 raise InstanceError("Unrecognized database or unsupported instance format.")
             row = conn.execute("SELECT mode, identifier, csrf_key FROM instance_info WHERE id=1").fetchone()
     except sqlite3.DatabaseError as error:

@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import sqlite3
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+
+from app.modules.cellar import repo as cellar
+from app.modules.pending import repo
+from app.web import render
+
+router = APIRouter(prefix="/pending")
+FIELDS = {"name": "酒名", "producer": "酒庄", "vintage": "年份", "type": "类型", "volume_ml": "容量", "position": "位置"}
+STATUS = {"added": "已入库", "matched": "已有记录，库存没变", "skipped": "已跳过"}
+MESSAGES = {"added": "已按你填的瓶数入库。", "matched": "已标为同一瓶，库存没有变。", "skipped": "已跳过，库存没有变。"}
+
+
+def _page(request: Request, error: str = "", status: int = 200):
+    locations, _ = cellar.inventory()
+    return render(request, "pending.html", items=repo.open_items(), decided=repo.decided(), locations=locations,
+                  fields=FIELDS, statuses=STATUS, error=error, status_code=status,
+                  message=MESSAGES.get(request.query_params.get("notice")))
+
+
+@router.get("")
+def index(request: Request):
+    return _page(request)
+
+
+@router.post("/{item_id:int}")
+async def decide(request: Request, item_id: int):
+    form = await request.form()
+    action = form.get("action")
+    try:
+        if action == "skip":
+            repo.skip(item_id)
+            notice = "skipped"
+        elif action == "match":
+            repo.match(item_id)
+            notice = "matched"
+        elif action == "add":
+            place, _, number = str(form.get("target", "")).partition(":")
+            if place not in {"bottle", "location"} or not number.isascii() or not number.isdigit() or int(number) >= 2**63:
+                raise repo.PendingError("请选择加到哪条记录，或放进哪个仓位。")
+            qty = str(form.get("qty", "")).strip()
+            if not qty.isascii() or not qty.isdigit():
+                raise repo.PendingError("请填写新增瓶数，须为 1 至 100,000 的整数。")
+            repo.confirm(item_id, str(form.get("name", "")), int(qty[:9]), **{place + "_id": int(number)})
+            notice = "added"
+        else:
+            raise repo.PendingError("请选择一种处理方式。")
+    except cellar.ClassificationConflict:
+        return _page(request, "这款酒已有不同的分类。请选择加到已有记录，或先在酒窖核对。", 409)
+    except sqlite3.IntegrityError:
+        return _page(request, "所选仓位已不存在。请重新选择。", 409)
+    except repo.PendingError as error:
+        return _page(request, str(error), 400)
+    return RedirectResponse("/pending?notice=" + notice, status_code=303)

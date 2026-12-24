@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta, timezone
 from sqlite3 import Connection
 
+from app.modules.approvals.repo import GENESIS, canonical, digest
 from app.modules.cellar.repo import match_key
 
 
@@ -92,6 +93,35 @@ def _travel_and_dining(connection, today, timestamp):
             )
 
 
+def _watch(connection, now, timestamp):
+    prev = GENESIS
+    for number, (minutes, agent, effect, decision, by, held) in enumerate([
+        (300, "纸月差旅助手", {"verb": "book", "target": "折云港渡船票", "amount": 48, "currency": "XZD"}, "approved", "user", 2100),
+        (190, "苇岸编程助手", {"verb": "run_command", "target": "rm -rf 纸船展/草稿"}, "rejected", "user", 120),
+        (75, "苇岸编程助手", {"verb": "run_test", "target": "手帐排版模块"}, "approved", "user", 90),
+        (20, "纸月差旅助手", {"verb": "send", "target": "给灯贝面房的订位邮件"}, "expired", "timer", 0),
+    ], 1):
+        body = {"id": f"demo-{number}", "agent": agent, "effect": effect, "digest": digest(effect), "decision": decision,
+                "by": by, "at": int((now - timedelta(minutes=minutes)).timestamp() * 1000), "heldMs": held}
+        link = digest({**body, "prev": prev})
+        connection.execute("INSERT INTO approval_records(record_id, body, prev, hash, recorded_at) VALUES (?, ?, ?, ?, ?)",
+                           (body["id"], canonical(body), prev, link, timestamp))
+        prev = link
+    for number, (name, producer, vintage, position, unsure) in enumerate([
+        ("潮汐红", "贝灯酒庄", "2023", "上层左起第 2 瓶", "[]"),
+        ("灯塔晚霞", None, "2020", "下层左起第 1 瓶", '["vintage"]'),
+    ], 1):
+        connection.execute(
+            """INSERT INTO pending_items(kind, source, external_id, name, producer, vintage, position, unsure,
+                   created_at, updated_at) VALUES ('wine', '虚构扫描', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (f"demo-{number}", name, producer, vintage, position, unsure, timestamp, timestamp),
+        )
+    connection.execute(
+        """INSERT INTO training_sessions(source, exercise, day, reps, unclear_reps, note, created_at)
+           VALUES ('manual', '深蹲', ?, 24, 2, '虚构练习', ?)""", (now.astimezone().date().isoformat(), timestamp),
+    )
+
+
 def seed_demo(connection: Connection) -> None:
     """Populate a fresh demo inside the caller's initialization transaction."""
     today = date.today()
@@ -99,6 +129,7 @@ def seed_demo(connection: Connection) -> None:
     timestamp = now.isoformat(timespec="seconds")
     _cellar(connection, timestamp)
     _travel_and_dining(connection, today, timestamp)
+    _watch(connection, now, timestamp)
 
     connection.execute(
         """INSERT INTO remind_items(title, kind, every_days, start_date, time, created_at)

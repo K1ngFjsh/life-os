@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
+{% block title %}训练{% endblock %}
+{% block content %}
+<header class="module-heading">
+  <div><h1>训练</h1><p>属于健康数据 <span>·</span> 默认不给任何 AI</p></div>
+  <a class="button" href="#new-training">记一次训练</a>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section class="ledger" aria-labelledby="sessions">
+  <h2 id="sessions">训练记录</h2>
+  {% if rows %}
+  <div class="table-wrap"><table><thead><tr><th>日期</th><th>动作</th><th>次数</th><th>看不清</th><th>数据来源</th><th>备注</th></tr></thead><tbody>
+  {% for row in rows %}<tr><td>{{ row.day }}</td><th scope="row">{{ row.exercise|visible }}</th><td>{{ row.reps }}</td>
+    <td>{{ row.unclear_reps or '' }}</td>
+    <td>{% if row.source == 'manual' %}手动{% else %}{{ row.source|visible }}{% for name in row.inputs %}{{ '：' if loop.first else '、' }}{{ inputs[name] }}{% endfor %}{% endif %}</td><td>{{ (row.note or '')|visible }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="muted">看不清的次数单独列出，不算进次数。</p>
+  {% else %}<p class="muted">还没有训练记录。</p>{% endif %}
+</section>
+<section class="entry-panel" aria-labelledby="new-training">
+  <h2 id="new-training">记一次训练</h2>
+  <form class="stack" method="post" action="/training/new">
+    {{ csrf_field(request) }}
+    <div class="entry-grid-fields">
+      <label class="field">动作<input name="exercise" maxlength="60" required placeholder="例如：深蹲"></label>
+      <label class="field">日期<input name="day" type="date" required value="{{ today.isoformat() }}"></label>
+      <label class="field">次数<input name="reps" type="number" min="0" max="100000" required></label>
+      <label class="field">看不清的次数（选填）<input name="unclear_reps" type="number" min="0" max="100000"></label>
+      <label class="field">备注（选填）<input name="note" maxlength="1000"></label>
+    </div>
+    <button type="submit">保存</button>
+  </form>
+</section>
+{% endblock %}

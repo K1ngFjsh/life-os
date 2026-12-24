@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
+{% block title %}AI 授权{% endblock %}
+{% macro module_box(key, name) %}<label><input type="checkbox" name="module" value="{{ name }}"{% if name in key.modules %} checked{% endif %}> {{ labels[name] }}</label>{% endmacro %}
+{% block content %}
+<header class="module-heading">
+  <div><h1>AI 授权</h1><p>AI 只能查，不能改 <span>·</span> 新钥匙默认什么都看不到</p></div>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if token %}
+<section class="entry-panel" role="status" aria-labelledby="new-key">
+  <h2 id="new-key">新钥匙，只显示这一次</h2>
+  <p><code class="key-text">{{ token }}</code></p>
+  {% if token_kind == 'reader' %}<p>接口地址：<code>{{ address }}/mcp</code>。把钥匙放在请求头 <code>Authorization: Bearer 钥匙</code> 里。</p>
+  {% else %}<p>写入地址：<code>{{ address }}/api/inbox/模块名</code>。不要把这把钥匙交给 AI。</p>{% endif %}
+  <p class="muted">还要在下面勾选模块并保存，钥匙才有用。</p>
+</section>
+{% endif %}
+<section aria-labelledby="keys">
+  <h2 class="section-title" id="keys">已发出的钥匙</h2>
+  <div class="scan-grid">
+  {% for key in keys %}
+    <article class="entry-panel scan-card">
+      <h3>{{ key.name|visible }}</h3>
+      <p class="record-stat">{{ 'AI，只能查' if key.kind == 'reader' else '设备或程序，只能新增' }} <span>·</span> {{ '最近使用 ' ~ key.last_used_at[:10] if key.last_used_at else '还没用过' }}</p>
+      <form class="stack" method="post" action="/access/keys/{{ key.id }}">
+        {{ csrf_field(request) }}
+        <fieldset><legend>{{ '可以查' if key.kind == 'reader' else '可以新增' }}</legend>
+          <div class="module-boxes">{% for name in (readable if key.kind == 'reader' else writable) if key.kind == 'writer' or name != health %}{{ module_box(key, name) }}{% endfor %}</div></fieldset>
+        {% if key.kind == 'reader' %}
+        <fieldset><legend>健康数据，单独授权</legend>
+          <div class="module-boxes">{{ module_box(key, health) }}
+          <label><input type="checkbox" name="health_confirmed" value="yes"{% if health in key.modules %} checked{% endif %}> 我同意这个 AI 读取健康数据</label></div></fieldset>
+        {% endif %}
+        <div class="actions"><button name="action" value="save">保存授权</button>
+          <button class="secondary" name="action" value="revoke">收回钥匙</button></div>
+      </form>
+    </article>
+  {% else %}<p class="module-empty">还没有钥匙。现在没有任何 AI 或设备能连进来。</p>{% endfor %}
+  </div>
+</section>
+<section class="entry-panel" aria-labelledby="issue">
+  <h2 id="issue">发一把新钥匙</h2>
+  <form class="compact-entry" method="post" action="/access/keys">
+    {{ csrf_field(request) }}
+    <label class="field">名称<input name="name" maxlength="60" required placeholder="例如：我的 AI 助手"></label>
+    <label class="field">用途<select name="kind"><option value="reader">AI，只能查</option><option value="writer">设备或程序，只能新增</option></select></label>
+    <button type="submit">生成</button>
+  </form>
+</section>
+{% endblock %}

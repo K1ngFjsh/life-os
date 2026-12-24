@@ -236,3 +236,21 @@
   .signal-metrics > div + div { padding-left: 7px; }
   .ledger td, .ledger th { padding: 7px 5px; font-size: .8rem; }
 }
+
+/* Approval records, scans awaiting a decision and access keys. */
+.record-status.is-quiet { color: var(--muted); }
+.record-filter { max-width: none !important; }
+.decision { padding: 13px 0; border-top: 1px solid var(--soft-line); }
+.decision-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.decision-target { margin: 3px 0; font-family: ui-monospace, Consolas, monospace; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.scan-grid { display: grid; gap: 15px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); }
+.scan-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0 0 10px; }
+.scan-facts div { display: flex; gap: 7px; }
+.scan-facts dt { color: var(--muted); }
+.scan-facts dd { margin: 0; min-width: 0; }
+.scan-facts em { color: var(--accent); font-style: normal; font-weight: 600; }
+.scan-hint { margin: 10px 0; padding: 9px 12px; border-radius: 9px; background: var(--tint); font-size: .9rem; }
+.scan-hint ul { margin: 4px 0 0; }
+.scan-card form { margin-top: 12px; }
+.module-boxes { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.key-text { display: block; padding: 10px 12px; border-radius: 9px; background: var(--tint); overflow-wrap: anywhere; user-select: all; }

@@ -20,6 +20,10 @@
 [data-module="cards"] { --accent: #9b570e; --tint: #f6ebdc; }
 [data-module="signals"] { --accent: #2d704e; --tint: #e6eee9; }
 [data-module="news"] { --accent: #346873; --tint: #e6eef0; }
+[data-module="approvals"] { --accent: #4a5a24; --tint: #ebeee0; }
+[data-module="pending"] { --accent: #8a5a00; --tint: #f7eedb; }
+[data-module="training"] { --accent: #1f6a6a; --tint: #e2efee; }
+[data-module="access"] { --accent: #44506b; --tint: #e8ebf2; }
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
