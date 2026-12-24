@@ -38,4 +38,6 @@ docker compose cp private:/tmp/life-os-backup-01 ../life-os-backup-01
 docker compose up --build -d --wait private
 ```
 
+如果新版本提示数据来自旧版本，命名卷里的数据不会改动，但服务不会启动。请按下文把备份恢复到新目录，恢复时会自动升级，再用 Python 启动。
+
 运行 `docker compose stop private` 可停止私人实例。需要恢复备份时，请按[备份与恢复说明](../README.md#备份恢复与升级)恢复到新的空目录，并用 Python 启动该实例。

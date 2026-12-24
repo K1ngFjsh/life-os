@@ -38,4 +38,6 @@ After updating the code, rebuild from the same directory with the same Compose p
 docker compose up --build -d --wait private
 ```
 
+If the new version says the data comes from an older version, the volume is left unchanged but the service will not start. Restore your backup to a new directory as described below, which upgrades the copy, and start it with Python.
+
 Run `docker compose stop private` to stop the private instance. To recover a backup, follow the [backup and restore instructions](../README.en.md#backup-restore--upgrades) to restore into a fresh directory and start that instance with Python.

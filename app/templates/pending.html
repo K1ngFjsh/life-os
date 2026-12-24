@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
+{% block title %}待确认{% endblock %}
+{% block content %}
+<header class="module-heading">
+  <div><h1>待确认</h1><p>{{ items|length }} 件等你决定 <span>·</span> 你点过才会入库</p></div>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<section aria-labelledby="open-items">
+  <h2 class="section-title" id="open-items">扫描结果</h2>
+  <div class="scan-grid">
+  {% for item in items %}
+    <article class="entry-panel scan-card">
+      <h3>{{ item.name|visible if item.name else '没读到酒名' }}</h3>
+      <dl class="scan-facts">
+        {% for key, label in fields.items() if key != 'name' %}
+        <div><dt>{{ label }}</dt><dd>{% if item[key] %}{{ item[key]|visible }}{% if key == 'volume_ml' %} 毫升{% endif %}{% if key in item.unsure %} <em>看不准</em>{% endif %}{% else %}没读到{% endif %}</dd></div>
+        {% endfor %}
+      </dl>
+      <p class="record-stat">来自 {{ item.source|visible }} <span>·</span> {{ item.created_at[:10] }}{% if 'name' in item.unsure %} <span>·</span> 酒名看不准，请核对{% endif %}</p>
+      {% if item.repeats %}<p class="scan-hint">另有 {{ item.repeats }} 条同名扫描在等你，可能是同一瓶。</p>{% endif %}
+      {% if item.similar %}
+      <div class="scan-hint"><strong>酒窖里可能已经有</strong><ul>{% for bottle in item.similar %}
+        <li>{{ bottle.name }}{% if bottle.vintage %} {{ bottle.vintage }}{% endif %}，{{ bottle.location }}，{{ bottle.qty }} 瓶，更新于 {{ (bottle.updated_at or '未知')[:10] }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <form class="stack" method="post" action="/pending/{{ item.id }}">
+        {{ csrf_field(request) }}
+        <div class="actions">
+          {% if item.similar %}<button name="action" value="match" formnovalidate>就是这瓶，数量不变</button>{% endif %}
+          <button class="secondary" name="action" value="skip" formnovalidate>跳过</button>
+        </div>
+        <details class="optional-fields"><summary>新买的，加到酒窖</summary>
+          <div class="stack">
+            <label class="field">放到<select name="target" required><option value="">请选择</option>
+              {% if item.similar %}<optgroup label="加到已有记录">{% for bottle in item.similar %}<option value="bottle:{{ bottle.id }}">{{ bottle.name }}{% if bottle.vintage %} {{ bottle.vintage }}{% endif %} · {{ bottle.location }}</option>{% endfor %}</optgroup>{% endif %}
+              {% if locations %}<optgroup label="作为新酒放进仓位">{% for location in locations %}<option value="location:{{ location.id }}">{{ location.name }}</option>{% endfor %}</optgroup>{% endif %}</select></label>
+            {% if not locations %}<p class="muted">还没有仓位。请先在<a href="/cellar">酒窖</a>新建一个。</p>{% endif %}
+            <label class="field">酒名（作为新酒时使用）<input name="name" maxlength="160" value="{{ item.name or '' }}"></label>
+            <label class="field">新增几瓶<input name="qty" type="number" min="1" max="100000" required></label>
+            <button name="action" value="add">确认入库</button>
+          </div>
+        </details>
+      </form>
+    </article>
+  {% else %}<p class="module-empty">没有等你确认的扫描。</p>{% endfor %}
+  </div>
+</section>
+{% if decided %}
+<section class="ledger" aria-labelledby="decided">
+  <h2 id="decided">最近处理过</h2>
+  <div class="table-wrap"><table><thead><tr><th>酒名</th><th>结果</th><th>日期</th></tr></thead><tbody>
+  {% for item in decided %}<tr><th scope="row">{{ item.name|visible if item.name else '看不准' }}</th><td>{{ statuses[item.status] }}{% if item.qty_added %} {{ item.qty_added }} 瓶{% endif %}</td><td>{{ item.updated_at[:10] }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -8,7 +8,8 @@ from app import db
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
+MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news",
+           "approvals", "pending", "training", "access")
 
 
 class SpaceStorageTests(unittest.TestCase):
