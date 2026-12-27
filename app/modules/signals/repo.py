@@ -55,6 +55,11 @@ def record_day(day: Day) -> bool:
         return result.rowcount == 1
 
 
+def delete_day(day: date) -> None:
+    with closing(db.get_connection()) as connection, connection:
+        connection.execute("DELETE FROM signal_days WHERE date = ?", (day.isoformat(),))
+
+
 def history(limit: int = 60) -> list[dict]:
     """Read stored days newest first. An absent database is never created by this query."""
     if type(limit) is not int or limit < 0:

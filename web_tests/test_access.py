@@ -336,7 +336,7 @@ class AccessTests(unittest.TestCase):
         backup.save(self.root / "old", self.root / "saved")
         backup.restore(self.root / "saved", self.root / "new")
         for path, version in ((old.database, 1), (next((self.root / "saved").rglob("*.sqlite3")), 1),
-                              (open_instance(self.root / "new", "private").database, 2)):
+                              (open_instance(self.root / "new", "private").database, instances.FORMAT)):
             with closing(sqlite3.connect(path)) as conn:
                 self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], version)
                 self.assertEqual(conn.execute("SELECT name, qty FROM bottles").fetchall(), [("潮汐红", 3)])

@@ -23,6 +23,11 @@ def create_location(name: str) -> int:
             return cursor.lastrowid
 
 
+def rename_location(location_id: int, name: str) -> None:
+    with closing(db.get_connection()) as connection, connection:
+        db.update_row(connection, "cellar_locations", location_id, {"name": name})
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -177,6 +182,43 @@ def change_qty(bottle_id: int, delta: int, reason: str) -> int | None:
         raise
     finally:
         conn.close()
+
+
+class SameWine(ValueError):
+    """Another record at that location already holds this wine."""
+
+
+def edit_bottle(bottle_id: int, changes: dict) -> bool:
+    """Change only the given fields. The count is changed with change_qty, so the log stays complete."""
+    with closing(db.get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT * FROM bottles WHERE id = ?", (bottle_id,)).fetchone()
+        if row is None:
+            return False
+        new, now = {**dict(row), **changes}, utc_now()
+        values = {**changes, "updated_at": now}
+        if changes.keys() & {"producer", "name", "vintage", "volume_ml", "location_id"}:
+            values["match_key"] = match_key(
+                new["producer"], new["name"], new["vintage"], new["age_statement"], new["volume_ml"])
+            if connection.execute("SELECT 1 FROM bottles WHERE match_key = ? AND location_id = ? AND id <> ?",
+                                  (values["match_key"], new["location_id"], bottle_id)).fetchone():
+                raise SameWine
+        if "price_hkd" in changes and changes["price_hkd"] != row["price_hkd"]:
+            values["price_updated_at"] = now
+        db.update_row(connection, "bottles", bottle_id, values)
+        return True
+
+
+def delete_bottle(bottle_id: int) -> bool:
+    with closing(db.get_connection()) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute("SELECT name, qty FROM bottles WHERE id = ?", (bottle_id,)).fetchone()
+        if row is None:
+            return False
+        if row["qty"]:
+            _insert_log(connection, bottle_id, row["name"], -row["qty"], "delete")
+        connection.execute("DELETE FROM bottles WHERE id = ?", (bottle_id,))
+        return True
 
 
 def inventory() -> tuple[list[dict], list[dict]]:

@@ -1,0 +1,850 @@
+"""The phone app's entrance, using fictional records and temporary instances only."""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import textwrap
+import time
+import unittest
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app import accounts, backup, db, instance as instances
+from app.instance import InstanceError, open_instance
+from app.main import create_app
+from app.modules.access import repo as access
+from app.modules.approvals import repo as approvals
+from app.modules.pending import repo as pending
+from app.modules.phone import actions, checks, repo as phone, snapshot
+from app.modules.travel import repo as travel
+
+PASSWORD = "paper-boat-harbour"
+API = "/api/app/v1"
+TODAY = date.today()
+CHINESE = re.compile("[\u3400-\u9fff]")
+
+
+def day(offset: int) -> str:
+    return (TODAY + timedelta(days=offset)).isoformat()
+
+
+def private(path: Path, **options):
+    instance = open_instance(path, "private", **options)
+    accounts.claim_owner(instance, instance.claim_file.read_text(encoding="ascii").strip(), "owner", PASSWORD)
+    return instance
+
+
+class PhoneCase(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.instance = private(self.root / "private")
+        self.app = create_app(self.instance)
+        self.web = self.enterContext(TestClient(self.app, base_url=self.instance.url, raise_server_exceptions=False))
+        self.web.event_hooks = {"response": [self.has_both_languages]}
+        self.token = self.sign_in().json()["token"]
+        self.number = 0
+
+    def sign_in(self, password=PASSWORD, **fields):
+        return self.web.post(API + "/session", json={"username": "owner", "password": password, "device": "虚构手机", **fields})
+
+    def has_both_languages(self, response):
+        """Checked for every answer in this file: a refusal says why in Chinese and in English."""
+        response.read()
+        if response.status_code >= 400 and response.request.url.path.startswith(accounts.APP_PATH):
+            answer = response.json()
+            self.assertRegex(answer["error"], CHINESE)
+            self.assertRegex(answer["error_en"], r"^[A-Z][ -~]+\.$")
+
+    def sql(self, statement, *args):
+        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+            conn.execute("PRAGMA foreign_keys = ON")
+            return conn.execute(statement, args).fetchall()
+
+    def send(self, method, path, body=None, **headers):
+        return self.web.request(method, API + path, json=body, headers={"Authorization": f"Bearer {self.token}", **headers})
+
+    def request(self, name, args, **changes):
+        self.number += 1
+        module, action = name.split(".")
+        return {"request_id": f"r{self.number}", "module": module, "action": action, "args": args, "source": "owner", **changes}
+
+    def do(self, name, /, **args):
+        response = self.send("POST", "/actions", self.request(name, args))
+        self.assertEqual(response.status_code, 200, response.text)
+        answer = response.json()
+        self.assertEqual(answer["lifeos"], 1)
+        self.modules, self.changes = answer["snapshot"]["modules"], answer["snapshot"]["changes"]
+        self.inbox = answer["snapshot"]["inbox"]
+        return answer["id"]
+
+    def refuse(self, name, words="", status=400, /, **args):
+        tables = "\n".join(self.dump())
+        response = self.send("POST", "/actions", self.request(name, args))
+        self.assertEqual(response.status_code, status, response.text)
+        self.assertEqual(response.json()["lifeos"], 1)
+        self.assertIn(words, response.json()["error"])
+        self.assertEqual("\n".join(self.dump()), tables)
+
+    def dump(self):
+        with closing(sqlite3.connect(self.instance.database)) as conn:
+            return [line for line in conn.iterdump() if '"phone_sessions"' not in line]
+
+    def propose(self, *items):
+        base = {"args": {}, "unsure": [], "source": "ai", "note": None, "group": None}
+        return self.send("POST", "/inbox", {"items": [{**base, "client_id": f"c{index}", **item} for index, item in enumerate(items)]})
+
+    def one(self, kind, collection, identifier):
+        return next(item for item in self.modules[kind][collection] if item["id"] == identifier)
+
+    def form(self, path, endpoint, **fields):
+        token = re.search(r'name="csrf" value="([^"]+)"', self.web.get(path).text).group(1)
+        return self.web.post(endpoint, data={"csrf": token, **fields}, follow_redirects=False)
+
+    def web_login(self):
+        self.assertEqual(self.form("/login", "/login", username="owner", password=PASSWORD).status_code, 303)
+
+
+class SignInTests(PhoneCase):
+    def test_only_a_digest_is_stored_and_signing_out_ends_the_session(self):
+        self.assertRegex(self.token, r"^lifeos_app_[\w-]{43}$")
+        with closing(sqlite3.connect(self.instance.database)) as conn:
+            self.assertNotIn(self.token, "\n".join(conn.iterdump()))
+        answer = self.send("GET", "/snapshot")
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual((answer.headers["cache-control"], answer.headers["x-content-type-options"]), ("no-store", "nosniff"))
+        self.assertNotIn("set-cookie", answer.headers)
+        self.assertEqual(answer.json()["snapshot"]["user"], "owner")
+        self.assertEqual(self.send("DELETE", "/session").status_code, 204)
+        gone = self.send("GET", "/snapshot")
+        self.assertEqual((gone.status_code, gone.json()["lifeos"], gone.headers["www-authenticate"]), (401, 1, "Bearer"))
+
+    def test_session_slides_and_then_expires(self):
+        self.sql("UPDATE phone_sessions SET expires = expires - 1000000, last_used_at = '2020-01-01T00:00:00Z'")
+        before = self.sql("SELECT expires FROM phone_sessions")[0][0]
+        self.send("GET", "/snapshot")
+        expires, used = self.sql("SELECT expires, last_used_at FROM phone_sessions")[0]
+        self.assertGreater(expires, before + 999_000)
+        self.assertGreater(used, "2026")
+        self.sql("UPDATE phone_sessions SET expires = 1")
+        self.assertEqual(self.send("GET", "/snapshot").status_code, 401)
+        self.sign_in()
+        self.assertEqual(self.sql("SELECT count(*) FROM phone_sessions"), [(1,)])
+
+    def test_wrong_details_share_the_attempt_limit_with_the_web_page(self):
+        for body in ({"username": "owner"}, {"username": 3, "password": PASSWORD}, []):
+            self.assertEqual(self.web.post(API + "/session", json=body).status_code, 400)
+        self.assertEqual(self.sign_in(username="someone").status_code, 401)
+        while (answer := self.sign_in("wrong password")).status_code == 401:
+            self.assertEqual(answer.json()["lifeos"], 1)
+        self.assertEqual((answer.status_code, answer.json()["lifeos"]), (429, 1))
+        self.assertEqual(self.sign_in().status_code, 429)
+        self.assertEqual(self.form("/login", "/login", username="owner", password=PASSWORD).status_code, 429)
+        self.app.state.login_attempts.clear()
+        self.assertEqual(self.sign_in().status_code, 201)
+
+    def test_demo_and_unclaimed_instances_have_no_app_sign_in(self):
+        for mode in ("demo", "private"):
+            instance = open_instance(self.root / f"other-{mode}", mode)
+            with TestClient(create_app(instance), base_url=instance.url) as client:
+                answer = client.post(API + "/session", json={"username": "owner", "password": PASSWORD, "device": "x"})
+                self.assertEqual((answer.status_code, answer.json()["lifeos"]), (403, 1))
+                self.assertEqual(client.get(API + "/snapshot").status_code, 401)
+
+    def test_each_key_opens_only_its_own_entrance(self):
+        keys = {}
+        with db.use_space(self.instance.database):
+            for number, (kind, modules) in enumerate({"reader": access.READABLE, "writer": access.WRITABLE}.items(), 1):
+                keys[kind] = access.issue(kind, kind)
+                access.set_modules(number, set(modules), health_confirmed=True)
+        for token in (*keys.values(), self.token + "x", "", self.token.removeprefix("lifeos_app_")):
+            for method, path in (("GET", "/snapshot"), ("POST", "/actions"), ("POST", "/inbox"), ("DELETE", "/session"), ("GET", "/x")):
+                self.assertEqual(self.send(method, path, Authorization=f"Bearer {token}").status_code, 401)
+        self.assertEqual(self.send("GET", "/snapshot", Authorization=f"Basic {self.token}").status_code, 401)
+        headers = {"Authorization": f"Bearer {self.token}"}
+        self.assertEqual(self.web.post("/mcp", json={}, headers=headers).status_code, 401)
+        for module in access.WRITABLE:
+            self.assertEqual(self.web.post(f"/api/inbox/{module}", json={}, headers=headers).status_code, 401)
+        for path in ("/", "/access", "/cellar", "/pending", "/api/app"):
+            self.assertEqual(self.web.get(path, headers=headers, follow_redirects=False).status_code, 303, path)
+        self.web_login()
+        self.assertEqual(self.web.get("/access").status_code, 200)
+        self.assertEqual(self.web.get(API + "/snapshot").status_code, 401)  # The browser's cookie is not enough.
+
+    def test_every_refusal_is_json_with_the_marker(self):
+        answers = [
+            (400, self.send("GET", "/snapshot", Host="elsewhere.example")),
+            (400, self.web.post(API + "/session", json={}, headers={"Host": "elsewhere.example"})),
+            (403, self.send("GET", "/snapshot", Origin="https://elsewhere.example")),
+            (403, self.web.post(API + "/session", json={}, headers={"Origin": "null"})),
+            (404, self.send("GET", "/nothing")), (404, self.send("GET", "/actions")), (404, self.send("PUT", "/snapshot")),
+            (400, self.send("POST", "/actions", [])), (400, self.send("POST", "/actions", {})),
+        ]
+        headers = {"Authorization": f"Bearer {self.token}"}
+        for body, status in ((b"{", 400), (b"\xff", 400), (b"[" * 60_000, 400), (b'{"a":NaN}', 400), (b'{"a":"\\ud800"}', 400),
+                             (b" " * (256 * 1024 + 1), 413)):
+            answers.append((status, self.web.post(API + "/actions", content=body, headers=headers)))
+        for status, answer in answers:
+            with self.subTest(url=answer.request.url, status=status):
+                self.assertEqual((answer.status_code, answer.json()["lifeos"]), (status, 1), answer.text)
+                self.assertTrue(answer.json()["error"] and answer.json()["code"])
+                self.assertEqual(answer.headers["cache-control"], "no-store")
+        self.assertEqual(self.send("GET", "/snapshot", Origin=self.instance.url).status_code, 200)
+
+    def test_an_unexpected_error_is_answered_and_its_text_is_not_logged(self):
+        with patch.object(snapshot, "take", side_effect=RuntimeError("虚构私密备注")), self.assertLogs(level="ERROR") as log:
+            answer = self.send("GET", "/snapshot")
+        self.assertEqual((answer.status_code, answer.json()["lifeos"]), (500, 1))
+        self.assertIn("RuntimeError", "".join(log.output))
+        self.assertNotIn("虚构私密备注", "".join(log.output) + answer.text)
+
+    def test_works_over_the_private_https_address_only(self):
+        remote = private(self.root / "remote", public_origin="https://life.example")
+        body = {"username": "owner", "password": PASSWORD, "device": "x"}
+        with TestClient(create_app(remote), base_url="https://life.example") as client:
+            self.assertEqual(client.post(API + "/session", json=body).status_code, 201)
+        with TestClient(create_app(remote), base_url="http://life.example") as client:
+            self.assertEqual((client.post(API + "/session", json=body).status_code,
+                              client.post(API + "/session", json=body).json()["lifeos"]), (400, 1))
+
+    def test_the_owner_can_sign_a_lost_phone_out_on_the_web(self):
+        self.web_login()
+        self.assertIn("虚构手机", self.web.get("/access").text)
+        number = self.sql("SELECT id FROM phone_sessions")[0][0]
+        self.assertEqual(self.web.post(f"/access/phones/{number}").status_code, 403)
+        self.assertEqual(self.form("/access", f"/access/phones/{number}").status_code, 303)
+        self.assertNotIn("虚构手机", self.web.get("/access").text)
+        self.assertEqual(self.send("GET", "/snapshot").status_code, 401)
+
+
+class ActionTests(PhoneCase):
+    def test_cellar(self):
+        rack, store = self.do("cellar.add_location", name="纸月酒架"), self.do("cellar.add_location", name=" 灯塔储藏室 ")
+        self.refuse("cellar.add_location", "已经存在", name="纸月酒架")
+        self.refuse("cellar.edit_location", "已经存在", id=store, name="纸月酒架")
+        self.do("cellar.edit_location", id=store, name="灯塔")
+        self.assertEqual(self.changes[0]["before"], {"id": store, "name": "灯塔储藏室"})
+        wine = {"name": "潮汐红", "producer": "贝灯酒庄", "vintage": 2023, "type": "红葡萄酒", "volume_ml": 750, "location_id": rack}
+        bottle = self.do("cellar.add_bottle", **wine, qty=2, price_hkd=165)
+        self.assertEqual(self.do("cellar.add_bottle", **wine, qty=1, notes="虚构备注"), bottle)
+        self.assertEqual(self.changes[0]["before"]["qty"], 2)
+        found = self.one("cellar", "bottles", bottle)
+        self.assertEqual((found["qty"], found["vintage"], found["price_hkd"], found["notes"], found["location"]),
+                         (3, "2023", 165, "虚构备注", "纸月酒架"))
+        self.refuse("cellar.add_bottle", "价格或备注不同", **wine, qty=1, price_hkd=99)
+        self.refuse("cellar.add_bottle", "类型", **{**wine, "type": "白葡萄酒"}, qty=1)
+        self.refuse("cellar.add_bottle", "已不存在", 404, **{**wine, "location_id": 99}, qty=1)
+
+        other = self.do("cellar.add_bottle", **{**wine, "location_id": store}, qty=5)
+        self.refuse("cellar.edit_bottle", "另一条记录", id=other, location_id=rack)
+        self.do("cellar.edit_bottle", id=other, vintage="2024", price_hkd=80, region="砂湾")
+        self.do("cellar.edit_bottle", id=other, location_id=rack, region=None)
+        found = self.one("cellar", "bottles", other)
+        self.assertEqual((found["location_id"], found["vintage"], found["price_hkd"], found["region"], found["qty"]), (rack, "2024", 80, None, 5))
+        self.refuse("cellar.edit_bottle", "另一条记录", id=other, vintage="2023")
+        # The key follows the edit, so the same wine is recognised again.
+        self.assertEqual(self.do("cellar.add_bottle", **{**wine, "vintage": "2024"}, qty=1), other)
+
+        self.do("cellar.change_qty", id=other, delta=-2)
+        self.do("cellar.change_qty", id=other, delta=3, reason="correct")
+        self.refuse("cellar.change_qty", "只剩 7 瓶", id=other, delta=-8)
+        self.refuse("cellar.change_qty", "增减", id=other, delta=0)
+        self.do("cellar.delete_bottle", id=other)
+        self.assertEqual(self.changes[0]["before"]["vintage"], "2024")
+        self.assertEqual(self.sql("SELECT delta, reason FROM stock_log WHERE bottle_id = ? ORDER BY id", other),
+                         [(5, "add"), (1, "add"), (-2, "consume"), (3, "correct"), (-7, "delete")])
+        self.refuse("cellar.delete_bottle", "已不存在", 404, id=other)
+
+    def test_dining(self):
+        place = self.do("dining.add_restaurant", name="灯贝面房", cuisine="手工面食")
+        self.assertEqual(self.one("dining", "restaurants", place)["status"], "wish")
+        visit = self.do("dining.add_visit", restaurant_id=place, date=day(-1), rating=4.5, spend_amount=80, spend_ccy="HKD")
+        self.do("dining.add_visit", restaurant_name=" 灯贝面房", date=day(-3))
+        self.assertEqual(len(self.modules["dining"]["restaurants"]), 1)
+        found = self.one("dining", "restaurants", place)
+        self.assertEqual((found["status"], found["visit_count"], found["last_visit"], found["last_rating"]), ("visited", 2, day(-1), 4.5))
+        self.do("dining.add_visit", restaurant_name="苇岸长桌", date=day(0))
+        self.assertEqual(len(self.modules["dining"]["restaurants"]), 2)
+        self.refuse("dining.add_visit", "餐厅", date=day(0))
+        self.refuse("dining.add_visit", "到访日期", restaurant_id=place, date=day(1))
+        self.do("dining.add_restaurant", name="苇岸长桌")
+        self.refuse("dining.add_visit", "同名", restaurant_name="苇岸长桌", date=day(0))
+        self.do("dining.edit_visit", id=visit, rating=None, dishes="宽面")
+        self.assertEqual((self.changes[0]["before"]["rating"], self.one("dining", "restaurants", place)["visits"][0]["rating"]), (4.5, None))
+        self.refuse("dining.edit_visit", "到访日期", id=visit, date=None)
+        self.do("dining.edit_restaurant", id=place, status="closed", cuisine=None)
+        self.assertEqual((self.one("dining", "restaurants", place)["status"], self.one("dining", "restaurants", place)["cuisine"]), ("closed", None))
+        self.refuse("dining.edit_restaurant", "状态", id=place, status=None)
+        self.do("dining.delete_visit", id=visit)
+        self.assertEqual(self.changes[0]["label"], f"灯贝面房 · {day(-1)}")
+        self.do("dining.delete_restaurant", id=place)
+        self.assertEqual(len(self.changes[0]["before"]["visits"]), 1)
+        self.assertEqual(self.sql("SELECT count(*) FROM visits WHERE restaurant_id = ?", place), [(0,)])
+
+    def test_travel(self):
+        trip = self.do("travel.add_trip", title="折云港周末", start_date=day(-3), end_date=day(2))
+        stop = self.do("travel.add_stop", trip_id=trip, city="折云港", country_code="xz", arrive=day(-3), depart=day(-1))
+        self.do("travel.add_stop", trip_id=trip, city="灯贝镇", country_code="XZ")
+        self.assertEqual(self.one("travel", "trips", trip)["stops"][0],
+                         {"id": stop, "city": "折云港", "country_code": "XZ", "arrive": day(-3), "depart": day(-1)})
+        cities = "SELECT count(*) FROM visited_cities"
+        self.assertEqual(self.sql(cities), [(2,)])
+        for name in ("Hong Kong", "hong  kong", "HONG KONG"):
+            self.do("travel.add_stop", trip_id=trip, city=name, country_code="HK")
+        self.assertEqual(self.sql("SELECT count(*) FROM cities WHERE country_iso2 = 'HK'"), [(1,)])
+        for added in [x["id"] for x in self.one("travel", "trips", trip)["stops"] if x["country_code"] == "HK"]:
+            self.do("travel.delete_stop", id=added)
+        self.refuse("travel.add_stop", "离开日期", trip_id=trip, city="x", country_code="XZ", arrive=day(1), depart=day(0))
+        self.refuse("travel.add_stop", "代码", trip_id=trip, city="x", country_code="X1")
+        self.refuse("travel.edit_trip", "不能早于", id=trip, end_date=day(-4))
+        self.refuse("travel.edit_trip", "不能早于", id=trip, start_date=day(3))
+        self.refuse("travel.edit_trip", "出发日期", id=trip, start_date=None)
+        self.do("travel.edit_trip", id=trip, start_date=day(1), purpose="work", notes="虚构备注")
+        self.assertEqual(self.sql(cities), [(1,)])  # The stop without a date now lies ahead.
+        self.refuse("travel.edit_trip", "目的", id=trip, purpose=None)
+        self.assertEqual(self.one("travel", "trips", trip)["purpose"], "work")
+        self.do("travel.delete_stop", id=stop)
+        self.assertEqual(self.sql(cities), [(0,)])
+        self.do("travel.delete_trip", id=trip)
+        self.assertEqual((self.modules["travel"]["trips"], self.sql("SELECT count(*) FROM trip_stops")), ([], [(0,)]))
+
+    def occurrence(self, identifier, offset):
+        plan = next(entry for entry in self.modules["remind"]["days"] if entry["date"] == day(offset))
+        return next((item for item in plan["items"] if item["id"] == identifier), None)
+
+    def test_remind(self):
+        daily = self.do("remind.add_reminder", title="画一片叶子", repeat="daily", date=day(-5), time="18:30")
+        self.assertEqual([entry["date"] for entry in self.modules["remind"]["days"]], [day(offset) for offset in range(-1, 13)])
+        self.assertEqual([self.occurrence(daily, offset)["state"] for offset in (-1, 0, 1)], ["missed", "today", "later"])
+        self.do("remind.set_done", id=daily, date=day(-1), done=True)
+        self.do("remind.set_done", id=daily, date=day(0), done=True)
+        self.assertEqual([self.occurrence(daily, offset)["state"] for offset in (-1, 0)], ["done", "done"])
+        self.do("remind.set_done", id=daily, date=day(0), done=False)
+        self.assertTrue(self.changes[0]["before"]["done"])
+        self.assertEqual(self.occurrence(daily, 0)["state"], "today")
+        self.refuse("remind.set_done", "还没到", id=daily, date=day(1), done=True)
+        self.refuse("remind.set_done", "没有这个提醒", id=daily, date=day(-6), done=True)
+
+        weekday = TODAY.weekday()
+        weekly = self.do("remind.add_reminder", title="浇水", repeat="weekly", date=day(-7), weekdays=[weekday], end_date=day(9))
+        self.assertEqual(self.one("remind", "reminders", weekly)["weekdays"], [weekday])
+        self.assertTrue(self.occurrence(weekly, 0) and self.occurrence(weekly, 7) and not self.occurrence(weekly, 1))
+        self.do("remind.edit_reminder", id=weekly, weekdays=[(weekday + 1) % 7], end_date=None)
+        self.assertTrue(self.occurrence(weekly, 1) and self.occurrence(weekly, 8) and not self.occurrence(weekly, 0))
+        self.refuse("remind.edit_reminder", "至少要选一天", id=weekly, weekdays=[])
+        self.refuse("remind.edit_reminder", "不能早于", id=weekly, end_date=day(-8))
+        self.refuse("remind.edit_reminder", "每周", id=daily, weekdays=[1])
+        self.refuse("remind.add_reminder", "星期几", title="x", repeat="weekly", date=day(0))
+        self.refuse("remind.add_reminder", "每周", title="x", repeat="daily", date=day(0), weekdays=[1])
+        self.refuse("remind.add_reminder", "2000", title="x", repeat="daily", date="0001-01-01")
+
+        once = self.do("remind.add_reminder", title="寄明信片", repeat="once", date=day(-20), note="虚构备注")
+        self.do("remind.set_done", id=once, date=day(-20), done=True)
+        self.assertTrue(self.one("remind", "reminders", once)["done"])
+        self.do("remind.edit_reminder", id=once, date=day(3), time="09:15")
+        found = self.one("remind", "reminders", once)
+        self.assertEqual((found["done"], found["date"], found["time"], found["repeat"]), (False, day(3), "09:15", "once"))
+        self.assertEqual(self.occurrence(once, 3)["time"], "09:15")
+        self.refuse("remind.set_done", "还没到", id=once, date=day(3), done=True)
+        self.refuse("remind.edit_reminder", "最后一天", id=once, end_date=day(9))
+
+        # A single reminder from before yesterday stays visible until it is done.
+        late = [self.do("remind.add_reminder", title=title, repeat="once", date=day(offset), time=time)
+                for title, offset, time in (("昨天", -1, None), ("寄信", -2, "08:00"), ("还书", -40, None))]
+        self.assertEqual(self.modules["remind"]["overdue"], [
+            {"id": late[2], "title": "还书", "date": day(-40), "time": None, "state": "missed"},
+            {"id": late[1], "title": "寄信", "date": day(-2), "time": "08:00", "state": "missed"}])
+        self.do("remind.set_done", id=late[2], date=day(-40), done=True)
+        self.assertEqual([item["id"] for item in self.modules["remind"]["overdue"]], [late[1]])
+        self.do("remind.set_done", id=late[2], date=day(-40), done=False)
+        self.assertEqual(len(self.modules["remind"]["overdue"]), 2)
+        for number in late:
+            self.do("remind.delete_reminder", id=number)
+        self.assertEqual((self.modules["remind"]["overdue"], self.changes[0]["label"]), ([], f"还书 · {day(-40)}"))
+
+        # A moved occurrence keeps its own date as the key. Patterns the app cannot write are named 'other'.
+        self.sql("INSERT INTO remind_moves VALUES (?, ?, ?, 'x')", daily, day(-3), day(0))
+        self.sql("INSERT INTO remind_events (item_id, occ_date, status, at) VALUES (?, ?, 'cancelled', 'x')", daily, day(2))
+        self.sql("UPDATE remind_items SET every_days = 3 WHERE id = ?", weekly)
+        self.do("remind.set_done", id=daily, date=day(-3), done=True)
+        self.assertIn(day(-3), [item["date"] for item in self.modules["remind"]["days"][1]["items"] if item["state"] == "done"])
+        self.assertEqual(self.occurrence(daily, 2)["state"], "cancelled")
+        self.assertEqual(self.one("remind", "reminders", weekly)["repeat"], "other")
+        self.refuse("remind.edit_reminder", "不能在手机上", id=weekly, date=day(0))
+        self.do("remind.edit_reminder", id=weekly, title="浇花")
+        self.sql("UPDATE remind_items SET archived = 1 WHERE id = ?", weekly)
+        self.do("remind.delete_reminder", id=daily)
+        self.assertEqual([item["id"] for item in self.modules["remind"]["reminders"]], [once])
+        self.assertEqual(self.sql("SELECT count(*) FROM remind_events"), [(0,)])
+
+    def test_cards(self):
+        due = TODAY + timedelta(days=2)
+        card = self.do("cards.add_card", name="云帆练习卡", due_day=due.day, last4="7391", bank="纸月银行", remind_days=5)
+        found = self.one("cards", "cards", card)
+        self.assertEqual((found["due_date"], found["days"], found["state"], found["last4"]), (due.isoformat(), 2, "soon", "7391"))
+        self.refuse("cards.set_paid", due.isoformat(), id=card, due_date=day(1), paid=True)
+        self.do("cards.set_paid", id=card, due_date=due.isoformat(), paid=True)
+        self.assertGreater(self.one("cards", "cards", card)["due_date"], due.isoformat())
+        self.assertEqual(self.modules["cards"]["payments"][0]["card_name"], "云帆练习卡")
+        self.do("cards.set_paid", id=card, due_date=due.isoformat(), paid=False)
+        self.assertEqual((self.modules["cards"]["payments"], self.changes[0]["before"]["paid"]), ([], True))
+        for bad in ({"name": "4111 1111 1111 1111"}, {"notes": "卡号 4111-1111-1111-1111"}, {"last4": "4111111111111111"}):
+            self.refuse("cards.edit_card", "完整卡号", id=card, **bad)
+        self.refuse("cards.edit_card", "尾号", id=card, last4="73911")
+        self.refuse("cards.edit_card", "还款日", id=card, due_day=None)
+        self.do("cards.edit_card", id=card, bank=None, statement_day=3)
+        found = self.one("cards", "cards", card)
+        self.assertEqual((found["remind_days"], found["bank"], found["statement_day"]), (5, None, 3))
+        self.refuse("cards.edit_card", "提前几天显示在总览", id=card, remind_days=None, notes="虚构备注")
+        self.do("cards.delete_card", id=card)
+        self.assertEqual(self.modules["cards"], {"cards": [], "payments": []})
+
+    def test_moving_the_due_day_keeps_paid_months_paid(self):
+        card = self.do("cards.add_card", name="苇岸练习卡", due_day=5)
+        self.sql("UPDATE cards SET created_at = '2020-01-01T00:00:00+00:00'")
+        for back in range(1, 14):
+            month = TODAY.replace(day=1)
+            for _ in range(back):
+                month = (month - timedelta(days=1)).replace(day=1)
+            self.sql("INSERT INTO card_payments (card_id, due_date, paid_at) VALUES (?, ?, 'x')", card, month.replace(day=5).isoformat())
+        self.do("cards.edit_card", id=card, due_day=31)
+        self.assertGreaterEqual(self.one("cards", "cards", card)["due_date"], TODAY.isoformat())
+
+    def test_signals_and_news(self):
+        self.assertEqual(self.do("signals.record_day", date=day(0), exposure=1, close="1,234.5"), day(0))
+        self.sql("UPDATE signal_days SET flip_level = 90")
+        self.do("signals.record_day", date=day(0), exposure="0", sma200=99)
+        self.assertEqual(self.modules["signals"]["days"], [{"date": day(0), "exposure": 0, "close": 1234.5, "sma200": 99, "flip_level": 90}])
+        self.do("signals.record_day", date=day(0), exposure="1", close=None)
+        self.assertEqual(self.modules["signals"]["days"], [{"date": day(0), "exposure": 1, "close": None, "sma200": 99, "flip_level": 90}])
+        self.assertEqual(self.changes[0]["args"], {"date": day(0), "exposure": "1", "close": None})
+        self.refuse("signals.record_day", "状态", date=day(0), exposure=None)
+        self.assertEqual(self.changes[0]["before"]["close"], 1234.5)
+        self.refuse("signals.record_day", "日期", date=day(1), exposure="1")
+        self.do("signals.delete_day", date=day(0))
+        self.refuse("signals.delete_day", "已不存在", 404, date=day(0))
+
+        note = self.do("news.add_note", title="纸船展", summary="第一段\n\n第二段")
+        self.assertEqual((self.modules["news"]["items"][0]["summary"], self.modules["news"]["items"][0]["local"]), ("第一段\n\n第二段", True))
+        self.do("news.edit_note", id=note, title="纸船展的想法")
+        self.assertEqual(self.modules["news"]["items"][0]["summary"], "第一段\n\n第二段")
+        self.refuse("news.edit_note", "正文", id=note, summary=None)
+        self.sql("UPDATE news_items SET source_id = 'feed'")
+        self.sql("INSERT INTO news_item_keys VALUES ('feed', ?)", note)
+        self.refuse("news.edit_note", "不能改", id=note, title="x")
+        self.do("news.delete_item", id=note)
+        self.assertEqual(self.modules["news"]["items"], [])
+
+    def test_every_action_in_the_catalog_has_a_handler(self):
+        self.assertEqual({f"{module}.{action}" for module, action in checks.ACTIONS}, set(actions.HANDLERS))
+
+
+class CheckTests(unittest.TestCase):
+    """The catalog's rules, checked without trusting the phone."""
+
+    def test_every_refusal_is_written_in_both_languages(self):
+        app, found = Path(accounts.__file__).parent, 0
+        for path in (app / "accounts.py", *(app / "modules" / "phone").glob("*.py")):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+                name = isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", None))
+                if name not in {"Refused", "app_error"}:
+                    continue
+                chinese, english = node.args[name == "app_error":][:2]
+                if isinstance(chinese, ast.Call):  # str(refusal), refusal.english
+                    self.assertEqual(ast.unparse(english), "refusal.english")
+                    continue
+                with self.subTest(file=path.name, line=node.lineno):
+                    self.assertRegex(ast.unparse(chinese), CHINESE)
+                    self.assertIsInstance(english, (ast.Constant, ast.JoinedStr))
+                    self.assertRegex(ast.unparse(english), r"[A-Z].*\.['\"]$")
+                    self.assertNotRegex(ast.unparse(english), CHINESE)
+                    found += 1
+        self.assertGreater(found, 40)
+        for spec in checks.ACTIONS.values():
+            for field in spec["fields"]:
+                self.assertNotRegex(field["label"]["en"], CHINESE)
+
+    def value(self, value, **field):
+        found = checks._value({"key": "x", **field}, value, date(2026, 6, 15))
+        return "BAD" if found is checks._BAD else found
+
+    def test_every_field_type(self):
+        for field, good, bad in (
+            ({"type": "text", "max": 5}, {" a\u202eb\x00c ": "ab c", 12: "12", " ": None}, ["123456", True, [], "\u200b"]),
+            ({"type": "longtext", "max": 9}, {"a\r\n\n\n\nb": "a\n\nb"}, ["1234567890"]),
+            ({"type": "text", "digits": 4}, {"0042": "0042"}, ["42", "00421", "４２４２", "ab12"]),
+            ({"type": "text", "letters": 2}, {"xz": "XZ"}, ["x", "x1", "xyz"]),
+            ({"type": "integer", "min": -3, "max": 9}, {3: 3, "3": 3, 3.0: 3, "-2": -2, "": None}, [1.5, 10, -4, True, "x", "1e3", float("inf")]),
+            ({"type": "number", "min": 0.5, "max": 5, "step": 0.5}, {4.5: 4.5, "4.5": 4.5}, [0.4, 4.6, 5.5, float("nan"), False]),
+            ({"type": "date"}, {"2026-02-28": "2026-02-28", "2027-01-01": "2027-01-01"}, ["2026-02-30", "20260228", 20260228, "2026-2-8"]),
+            ({"type": "date", "past": True}, {"2026-06-15": "2026-06-15"}, ["2026-06-16"]),
+            ({"type": "time"}, {"09:05": "09:05", "23:59": "23:59"}, ["24:00", "9:05", "09:60", 905]),
+            ({"type": "enum", "options": [{"value": "0"}, {"value": "1"}]}, {"1": "1", 0: "0"}, ["2", True, ["1"]]),
+            ({"type": "ref", "ref": "cellar.bottle"}, {7: 7, "7": 7}, [0, -1, 2**53, 1.5, True, "x"]),
+            ({"type": "ref", "ref": "signals.day"}, {"2026-01-02": "2026-01-02"}, ["x", 3]),
+            ({"type": "ref", "ref": "news.item"}, {"abc": "abc"}, [3, "x" * 301]),
+        ):
+            for value, expected in good.items():
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(self.value(value, **field), expected)
+            for value in bad:
+                with self.subTest(field=field, value=value):
+                    self.assertEqual(self.value(value, **field), "BAD")
+        self.assertIs(self.value(False, type="boolean"), False)
+        self.assertEqual(self.value(1, type="boolean"), "BAD")
+        self.assertEqual(self.value([3, 1, 3], type="weekdays"), [1, 3])
+        self.assertIsNone(self.value([], type="weekdays"))
+        for value in ([7], [True], [1.5], "1", 1):
+            self.assertEqual(self.value(value, type="weekdays"), "BAD")
+
+    def test_the_catalog_uses_only_types_that_are_checked(self):
+        for (module, action), spec in checks.ACTIONS.items():
+            for field in spec["fields"]:
+                with self.subTest(action=action, field=field["key"]):
+                    checks._value(field, "1", TODAY)
+                    if field["type"] == "ref":
+                        self.assertIn(field["ref"], snapshot.RECORDS)
+
+    def test_whole_changes(self):
+        for module, action, args, words in (
+            ("cellar", "drop_tables", {}, "不认识"), ("training", "add", {}, "不认识"), (["x"], "add", {}, "不认识"),
+            ("cellar", "add_location", {"name": "x", "sort": 1}, "不认识的字段"), ("cellar", "add_location", None, "不认识的字段"),
+            ("cellar", "add_bottle", {"name": "x"}, "瓶数、仓位"), ("cellar", "edit_bottle", {"id": 1}, "没有要修改"),
+            ("cellar", "edit_bottle", {"id": 1, "name": None}, "酒名"), ("cellar", "edit_bottle", {"id": 1, "location_id": None}, "仓位"),
+            ("cellar", "edit_bottle", {"id": 1, "qty": 9}, "不认识的字段"),
+        ):
+            with self.subTest(action=action, args=args), self.assertRaisesRegex(checks.Refused, words):
+                checks.check_args(module, action, args, TODAY)
+        self.assertEqual(checks.check_args("cellar", "edit_bottle", {"id": 1, "notes": "", "grape": None}, TODAY), {"id": 1, "notes": None, "grape": None})
+        self.assertEqual(checks.check_args("cellar", "add_location", {"name": "纸月"}, TODAY), {"name": "纸月"})
+
+
+class OnceTests(PhoneCase):
+    def setUp(self):
+        super().setUp()
+        self.rack = self.do("cellar.add_location", name="纸月酒架")
+        self.bottle = self.do("cellar.add_bottle", name="潮汐红", qty=5, location_id=self.rack)
+
+    def qty(self):
+        return self.sql("SELECT qty FROM bottles WHERE id = ?", self.bottle)[0][0]
+
+    def test_a_repeated_request_gets_the_first_answer(self):
+        request = self.request("cellar.change_qty", {"id": self.bottle, "delta": -1}, source="ai")
+        answers = [self.send("POST", "/actions", request) for _ in range(3)]
+        self.assertEqual({(answer.status_code, answer.json()["id"]) for answer in answers}, {(200, self.bottle)})
+        self.assertEqual((self.qty(), answers[2].json()["snapshot"]["changes"][0]["source"]), (4, "ai"))
+        self.assertEqual(self.send("POST", "/actions", {**request, "args": {"id": self.bottle, "delta": -2}}).status_code, 400)
+        self.assertEqual(self.qty(), 4)
+        # A refused request stored nothing, so it may be corrected and sent under the same id.
+        request = self.request("cellar.change_qty", {"id": self.bottle, "delta": -99})
+        self.assertEqual(self.send("POST", "/actions", request).status_code, 400)
+        self.assertEqual(self.send("POST", "/actions", {**request, "args": {"id": self.bottle, "delta": -1}}).status_code, 200)
+        self.assertEqual(self.qty(), 3)
+        for bad in ({"source": "camera"}, {"request_id": ""}, {"request_id": 3}, {"extra": 1}, {"source": ["ai"]}):
+            self.assertEqual(self.send("POST", "/actions", {**request, "request_id": "new", **bad}).status_code, 400, bad)
+
+    def test_a_crash_in_the_middle_leaves_nothing_behind(self):
+        self.propose({"module": "cellar", "action": "change_qty", "args": {"id": self.bottle, "delta": 1}})
+        with db.use_space(self.instance.database):
+            pending.add({"id": "s1", "kind": "wine", "name": "白帆"}, "虚构扫描")
+        before = self.dump()
+        calls = (
+            f"repo.act({self.request('cellar.change_qty', {'id': self.bottle, 'delta': -1})!r})",
+            f"repo.confirm('item-1', {{'id': {self.bottle}, 'delta': 1}})",
+            f"repo.confirm('scan-1', {{'name': '白帆', 'qty': 1, 'location_id': {self.rack}}})",
+        )
+        for call in calls:
+            with self.subTest(call=call):
+                # The process dies after the module's own functions have "committed", just before the change is recorded.
+                code = textwrap.dedent(f"""
+                    import os, sys
+                    from app import db
+                    from app.modules.phone import actions, repo
+                    done = []
+                    for name in ("cellar.change_qty", "cellar.add_bottle"):
+                        def crash(*args, work=actions.HANDLERS[name], **extra):
+                            work(*args, **extra)
+                            os._exit(9)
+                        actions.HANDLERS[name] = crash
+                    with db.use_space({str(self.instance.database)!r}):
+                        {call}
+                """)
+                died = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).resolve().parents[1],
+                                      capture_output=True, check=False, timeout=30)
+                self.assertEqual(died.returncode, 9, died.stderr)
+                self.assertEqual(self.dump(), before)
+        with db.use_space(self.instance.database):
+            for call in calls:
+                eval(call, {"repo": phone})
+        self.assertEqual(self.qty(), 5)
+        self.assertEqual(self.sql("SELECT status FROM phone_inbox UNION ALL SELECT status FROM pending_items"), [("added",), ("added",)])
+
+    def test_a_transaction_undoes_every_part_even_if_an_error_was_swallowed(self):
+        with db.use_space(self.instance.database):
+            with self.assertRaises(RuntimeError), db.transaction():
+                travel.create_trip({"title": "x", "start_date": day(0), "end_date": day(0)})
+                try:
+                    with closing(db.get_connection()) as conn, conn:
+                        conn.execute("INSERT INTO cellar_locations (name) VALUES ('纸月酒架')")
+                except sqlite3.IntegrityError:
+                    pass
+            self.assertEqual(self.sql("SELECT count(*) FROM trips"), [(0,)])
+            with self.assertRaises(sqlite3.OperationalError), db.transaction(read_only=True) as conn:
+                conn.execute("DELETE FROM bottles")
+            with closing(db.get_connection()) as conn:
+                self.assertIs(type(conn), sqlite3.Connection)
+
+    def test_suggestions_wait_until_the_owner_decides(self):
+        items = [
+            {"module": "cellar", "action": "add_bottle", "args": {"name": "潮汐"}, "unsure": ["name"], "source": "camera", "note": "货架", "group": "g"},
+            {"module": "cellar", "action": "delete_bottle", "args": {"id": self.bottle}},
+            {"module": "dining", "action": "add_visit", "args": {"restaurant_name": "灯贝面房", "rating": 99}},
+        ]
+        before = self.sql("SELECT * FROM bottles")
+        for _ in range(2):
+            answer = self.propose(*items)
+            self.assertEqual((answer.status_code, answer.json()["id"]), (200, None))
+        waiting = answer.json()["snapshot"]["inbox"]["open"]
+        self.assertEqual([item["id"] for item in waiting], ["item-3", "item-2", "item-1"])
+        self.assertEqual({key: waiting[2][key] for key in ("unsure", "source", "note", "group", "state", "decided_at", "client_id")},
+                         {"unsure": ["name"], "source": "camera", "note": "货架", "group": "g", "state": "open", "decided_at": None, "client_id": "c0"})
+        self.assertEqual(waiting[2]["similar"][0]["id"], self.bottle)
+        self.assertEqual(self.sql("SELECT * FROM bottles"), before)
+
+        refused = self.send("POST", "/inbox/item-1/confirm", {"args": items[0]["args"]})
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(self.sql("SELECT status FROM phone_inbox WHERE id = 1"), [("open",)])
+        args = {"name": "潮汐白", "qty": 2, "location_id": self.rack}
+        answers = [self.send("POST", "/inbox/item-1/confirm", {"args": args}) for _ in range(2)]
+        self.assertEqual([answer.status_code for answer in answers], [200, 409])
+        self.assertEqual((answers[1].json()["lifeos"], answers[1].json()["code"]), (1, "conflict"))
+        fresh = answers[0].json()["snapshot"]
+        self.assertEqual((fresh["inbox"]["decided"][0]["state"], fresh["inbox"]["decided"][0]["args"]), ("added", args))
+        self.assertEqual((fresh["changes"][0]["source"], fresh["changes"][0]["args"]), ("camera", args))
+        self.assertEqual(self.send("POST", "/inbox/item-3/settle", {"as": "matched"}).status_code, 200)
+        self.assertEqual(self.send("POST", "/inbox/item-3/settle", {"as": "skipped"}).status_code, 409)
+        self.assertEqual(self.send("POST", "/inbox/item-2/settle", {"as": "added"}).status_code, 400)
+        for path in ("item-99", "scan-99", "item-x", "x"):
+            self.assertEqual(self.send("POST", f"/inbox/{path}/confirm", {"args": {}}).status_code, 404)
+        self.assertEqual(self.send("POST", "/inbox/item-2/confirm", {"args": {"id": self.bottle}}).status_code, 200)
+        # A resend after the decision does not bring them back.
+        self.assertEqual(self.propose(*items).json()["snapshot"]["inbox"]["open"], [])
+
+    def test_a_suggestion_stored_from_its_card_is_not_stored_again(self):
+        item = {"client_id": "x1", "module": "cellar", "action": "change_qty", "args": {"id": self.bottle, "delta": 1}}
+        self.propose(item)
+        request = self.request("cellar.change_qty", item["args"], request_id="x1", source="ai")
+        self.assertEqual(self.send("POST", "/actions", request).status_code, 200)
+        answer = self.send("POST", "/inbox/item-1/confirm", {"args": {"id": self.bottle, "delta": 3}})
+        self.assertEqual((answer.status_code, answer.json()["id"], self.qty()), (200, self.bottle, 6))
+        decided = answer.json()["snapshot"]["inbox"]["decided"][0]
+        self.assertEqual((decided["state"], decided["args"]), ("added", item["args"]))  # What was really stored.
+        self.assertEqual(self.send("POST", "/inbox/item-1/confirm", {"args": item["args"]}).status_code, 409)
+
+        # The other way round, and with a correction made while confirming.
+        self.propose({**item, "client_id": "x2"})
+        self.assertEqual(self.send("POST", "/inbox/item-2/confirm", {"args": {"id": self.bottle, "delta": 2}}).status_code, 200)
+        for _ in range(2):
+            answer = self.send("POST", "/actions", {**request, "request_id": "x2"})
+            self.assertEqual((answer.status_code, answer.json()["id"], self.qty()), (200, self.bottle, 8))
+        other = self.request("cellar.add_location", {"name": "灯塔"}, request_id="x2")
+        self.assertEqual(self.send("POST", "/actions", other).status_code, 400)
+
+        # A skipped suggestion stored nothing, so its number is still free.
+        self.propose({**item, "client_id": "x3"})
+        self.send("POST", "/inbox/item-3/settle", {"as": "skipped"})
+        self.assertEqual(self.send("POST", "/actions", {**request, "request_id": "x3"}).status_code, 200)
+        self.assertEqual(self.qty(), 9)
+        self.assertEqual(self.sql("SELECT status FROM phone_inbox WHERE id = 3"), [("skipped",)])
+
+    def test_a_confirmed_deletion_says_what_was_deleted(self):
+        trip = self.do("travel.add_trip", title="折云港周末", start_date=day(0), end_date=day(0))
+        stop = self.do("travel.add_stop", trip_id=trip, city="灯贝镇", country_code="XZ")
+        self.propose({"module": "cellar", "action": "delete_bottle", "args": {"id": self.bottle}},
+                     {"module": "travel", "action": "delete_stop", "args": {"id": stop}},
+                     {"module": "cellar", "action": "add_location", "args": {"name": "灯塔"}})
+        for number, args in ((1, {"id": self.bottle}), (2, {"id": stop}), (3, {"name": "灯塔"})):
+            fresh = self.send("POST", f"/inbox/item-{number}/confirm", {"args": args}).json()["snapshot"]
+        self.assertEqual({item["id"]: item.get("label") for item in fresh["inbox"]["decided"]},
+                         {"item-1": "潮汐红 · 纸月酒架", "item-2": "灯贝镇 · 折云港周末", "item-3": None})
+        self.assertEqual([change.get("label") for change in fresh["changes"][:3]], [None, "灯贝镇 · 折云港周末", "潮汐红 · 纸月酒架"])
+
+    def test_similar_visits_are_those_of_the_same_day(self):
+        self.do("dining.add_visit", restaurant_name="灯贝面房", date=day(-3), meal="午餐")
+        place, visit = self.sql("SELECT restaurant_id, id FROM visits")[0]
+        visits = [{"restaurant_name": " 灯贝面房", "date": day(-3)}, {"restaurant_id": place, "date": day(-3)},
+                  {"restaurant_name": "灯贝面房", "date": day(-2)}, {"restaurant_name": "灯贝", "date": day(-3)}, {"restaurant_name": "灯贝面房"}]
+        answer = self.propose(*({"module": "dining", "action": "add_visit", "args": args} for args in visits),
+                              {"module": "dining", "action": "add_restaurant", "args": {"name": "灯贝"}})
+        found = [item["similar"] for item in reversed(answer.json()["snapshot"]["inbox"]["open"])]
+        same = [{"id": visit, "label": f"灯贝面房 · {day(-3)} · 午餐"}]
+        self.assertEqual(found, [same, same, [], [], [], [{"id": place, "label": "灯贝面房"}]])
+
+    def test_suggestions_that_are_refused(self):
+        good = {"module": "cellar", "action": "add_location"}
+        for bad in ({"module": "training"}, {"action": "x"}, {"args": {"sort": 1}}, {"args": {"name": {"a": 1}}}, {"args": {"name": "x" * 10_001}},
+                    {"unsure": ["x"]}, {"unsure": "name"}, {"source": "owner"}, {"source": ["ai"]}, {"client_id": ""}, {"note": 3}, {"extra": 1}):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.propose(good, {**good, **bad}).status_code, 400)
+        card = {"module": "cards", "action": "add_card"}
+        for bad in ({"note": "4111 1111 1111 1111"}, {"args": {"name": "4111111111111111"}}):
+            self.assertIn("完整卡号", self.propose({**card, **bad}).json()["error"])
+        self.assertEqual(self.propose(*[good] * 101).status_code, 400)
+        self.assertEqual(self.send("POST", "/inbox", {"items": {}}).status_code, 400)
+        self.assertEqual(self.sql("SELECT count(*) FROM phone_inbox"), [(0,)])
+
+    def test_older_scans_use_the_same_inbox(self):
+        with db.use_space(self.instance.database):
+            for number in range(1, 4):
+                pending.add({"id": f"s{number}", "kind": "wine", "name": "潮汐红", "vintage": "2020", "position": "上层",
+                             "unsure": ["vintage", "position"]}, "虚构扫描")
+        found = self.send("GET", "/snapshot").json()["snapshot"]["inbox"]["open"][0]
+        self.assertEqual((found["id"], found["module"], found["action"], found["source"], found["unsure"], found["args"]),
+                         ("scan-3", "cellar", "add_bottle", "device", ["vintage"], {"name": "潮汐红", "vintage": "2020"}))
+        self.assertIn("上层（看不准）", found["note"])
+        self.assertEqual(found["similar"][0]["id"], self.bottle)
+        self.assertEqual(self.send("POST", "/inbox/scan-1/confirm", {"args": {"name": "潮汐红"}}).status_code, 400)
+        args = {"name": "潮汐红", "vintage": "2021", "region": "砂湾", "qty": 2, "location_id": self.rack}
+        answers = [self.send("POST", "/inbox/scan-1/confirm", {"args": args}) for _ in range(2)]
+        self.assertEqual([answer.status_code for answer in answers], [200, 409])
+        number = answers[0].json()["id"]
+        self.assertEqual(self.sql("SELECT status, bottle_id, qty_added FROM pending_items WHERE id = 1"), [("added", number, 2)])
+        self.assertEqual(self.sql("SELECT vintage, region FROM bottles WHERE id = ?", number), [("2021", "砂湾")])
+        self.assertEqual(self.sql("SELECT reason FROM stock_log WHERE bottle_id = ?", number), [("scan",)])
+        self.assertEqual([self.send("POST", f"/inbox/scan-{number}/settle", {"as": status}).status_code
+                          for number, status in ((2, "skipped"), (3, "matched"), (3, "skipped"))], [200, 200, 409])
+        self.assertEqual(self.send("GET", "/snapshot").json()["snapshot"]["inbox"]["open"], [])
+
+    def test_hidden_characters_in_scans_are_removed(self):
+        with db.use_space(self.instance.database):
+            pending.add({"id": "s1", "kind": "wine", "name": "潮\u202e汐\u200b红", "producer": "\u2066", "position": "上\x00层"}, "扫描")
+        self.assertEqual(self.sql("SELECT name, producer, position FROM pending_items"), [("潮汐红", None, "上 层")])
+        # A row stored before scans were cleaned.
+        self.sql("UPDATE pending_items SET name = '潮\u202e汐\u200b红', type = '\u200b', position = '上\u202e层', source = '扫\u202e描'")
+        found = self.send("GET", "/snapshot").json()["snapshot"]["inbox"]["open"][0]
+        self.assertEqual((found["args"], found["note"]), ({"name": "潮汐红"}, "来自 扫描\n位置：上层"))
+
+    def test_web_pages_show_the_waiting_suggestions(self):
+        self.propose({"module": "dining", "action": "add_visit", "args": {"restaurant_name": "灯贝\u202e面房", "rating": 4}, "unsure": ["rating"], "note": "小票"},
+                     {"module": "cellar", "action": "change_qty", "args": {"id": self.bottle, "delta": 1, "reason": "add"}})
+        self.web_login()
+        self.assertRegex(self.web.get("/").text, r"<strong>2</strong> 件")
+        page = self.web.get("/pending").text
+        for words in ("餐厅：记一次到访", "灯贝⟨U+202E⟩面房", "看不准", "小票", "潮汐红 · 纸月酒架", "新买", "在手机应用里确认"):
+            self.assertIn(words, page)
+        self.assertEqual([self.form("/pending", "/pending/phone/1").status_code for _ in range(2)], [303, 409])
+        self.assertEqual(self.sql("SELECT status FROM phone_inbox ORDER BY id"), [("skipped",), ("open",)])
+
+
+class SnapshotTests(PhoneCase):
+    def test_limits_order_and_approvals(self):
+        now = datetime.now(timezone.utc)
+        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+            for number in range(210):
+                conn.execute("INSERT INTO news_items (id, source_id, source, title, published_at, first_seen_at, updated_at, summary, analysis, "
+                             "themes, securities, flags, raw_evidence) VALUES (?, 'x', 'x', 'x', ?, '', '', '', '', '[]', '[]', '[]', '{}')",
+                             (f"n{number}", (now - timedelta(hours=number)).isoformat()))
+            conn.executemany("INSERT INTO signal_days (date, exposure, seen_at) VALUES (?, 1, '')", [(day(-number),) for number in range(410)])
+        with db.use_space(self.instance.database):
+            for number in range(55):
+                effect = {"verb": "book", "target": "渡船票"} if number else {"verb": "pay", "payee": "x"}
+                approvals.append({"id": f"a{number}", "agent": "虚构助手", "effect": effect, "digest": approvals.digest(effect),
+                                  "decision": "approved", "by": "user", "at": 1_766_500_000_000 - number, "heldMs": 1})
+        found = self.send("GET", "/snapshot").json()["snapshot"]
+        self.assertEqual((found["version"], found["today"]), (1, TODAY.isoformat()))
+        news = found["modules"]["news"]["items"]
+        self.assertEqual((len(news), news[0]["id"], len(found["modules"]["signals"]["days"])), (200, "n0", 400))
+        self.assertEqual((len(found["approvals"]), found["approvals"][0]["target"], found["approvals"][1]["target"]), (50, "", "渡船票"))
+        # Records beyond the list can still be changed.
+        self.do("news.delete_item", id="n209")
+        self.do("signals.delete_day", date=day(-409))
+
+    @unittest.skipUnless(hasattr(time, "tzset"), "Windows takes the time zone from its own settings.")
+    def test_today_follows_the_time_zone_setting(self):
+        code = f"from app import db; from app.modules.phone import snapshot\nwith db.use_space({str(self.instance.database)!r}): print(snapshot.take('x')['today'])"
+        for zone, hours in (("Pacific/Kiritimati", 14), ("Etc/GMT+12", -12), ("Asia/Hong_Kong", 8)):  # The first two never share a date.
+            around = [datetime.now(timezone(timedelta(hours=hours))).date().isoformat()]
+            found = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).resolve().parents[1], env={**os.environ, "TZ": zone},
+                                   capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+            around.append(datetime.now(timezone(timedelta(hours=hours))).date().isoformat())
+            self.assertIn(found, around, zone)
+
+    def test_the_number_of_queries_does_not_grow_with_the_records(self):
+        def queries():
+            count = []
+            with db.use_space(self.instance.database), patch.object(db._Shared, "execute", autospec=True,
+                    side_effect=lambda conn, *args: count.append(1) or sqlite3.Connection.execute(conn, *args)):
+                snapshot.take("owner")
+            return len(count)
+
+        def fill(number):
+            self.do("remind.add_reminder", title=f"x{number}", repeat="daily", date=day(0))
+            trip = self.do("travel.add_trip", title=f"x{number}", start_date=day(0), end_date=day(0))
+            self.do("travel.add_stop", trip_id=trip, city=f"x{number}", country_code="XZ")
+            self.do("dining.add_visit", restaurant_name=f"x{number}", date=day(0))
+            self.do("cards.add_card", name=f"x{number}", due_day=1)
+
+        fill(0)
+        first = queries()
+        for number in range(1, 4):
+            fill(number)
+        self.assertEqual(queries(), first)
+
+
+class UpgradeTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+
+    def test_formats_1_and_2_upgrade_only_in_the_restored_copy(self):
+        for version in (1, 2):
+            with self.subTest(version=version):
+                old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
+                with patch.object(instances, "MODULES", instances.FORMATS[version]):
+                    source = private(old)
+                with closing(sqlite3.connect(source.database)) as conn, conn:
+                    conn.execute(f"PRAGMA user_version = {version}")
+                    conn.execute("INSERT INTO cards (name, due_day, created_at, updated_at) VALUES ('虚构卡', 3, '2026-01-01', '')")
+                with self.assertRaisesRegex(InstanceError, "旧版本"):
+                    open_instance(old, "private")
+                backup.save(old, saved)
+                backup.restore(saved, new)
+                upgraded = open_instance(new, "private")
+                for path, expected in ((source.database, version), (upgraded.database, 3)):
+                    with closing(sqlite3.connect(path)) as conn:
+                        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], expected)
+                        self.assertEqual(conn.execute("SELECT name FROM cards").fetchall(), [("虚构卡",)])
+                with TestClient(create_app(upgraded), base_url=upgraded.url) as client:
+                    self.assertEqual(client.post(API + "/session", json={"username": "owner", "password": PASSWORD, "device": "x"}).status_code, 201)
+                with closing(sqlite3.connect(upgraded.database)) as conn:
+                    tables = conn.execute("SELECT name FROM sqlite_schema ORDER BY name").fetchall()
+                    instances.upgrade(conn)  # Running it again changes nothing.
+                    self.assertEqual(conn.execute("SELECT name FROM sqlite_schema ORDER BY name").fetchall(), tables)
+
+    def test_a_restored_backup_signs_every_phone_out_and_keeps_the_history(self):
+        source = private(self.root / "live")
+        with db.use_space(source.database):
+            token, _ = phone.sign_in("虚构手机")
+            phone.act({"request_id": "r", "module": "cellar", "action": "add_location", "args": {"name": "纸月"}, "source": "owner"})
+        backup.save(self.root / "live", self.root / "saved")
+        with closing(sqlite3.connect(next((self.root / "saved").rglob("*.sqlite3")))) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM phone_sessions").fetchone()[0], 0)
+        backup.restore(self.root / "saved", self.root / "new")
+        restored = open_instance(self.root / "new", "private")
+        with db.use_space(restored.database):
+            self.assertIsNone(phone.authenticate(token))
+            self.assertEqual(len(snapshot.take("owner")["changes"]), 1)
+        with db.use_space(source.database):
+            self.assertIsNotNone(phone.authenticate(token))
+
+
+if __name__ == "__main__":
+    unittest.main()

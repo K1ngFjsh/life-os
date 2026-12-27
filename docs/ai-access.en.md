@@ -43,3 +43,5 @@ A key with the add-only purpose can send JSON to `/api/inbox/approvals`, `/api/i
 An AI running under the same computer account can bypass the endpoint and read the database file if it may read files. Run it under another account or machine, or limit which folders it can read.
 
 Backups do not contain keys. Issue new ones after a restore.
+
+Signing in with the [phone app](phone-app.en.md) is separate from these keys. The app's key can change every module and does not work on the MCP endpoint. An AI key does not work for the app.

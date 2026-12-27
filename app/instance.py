@@ -14,9 +14,11 @@ from urllib.parse import urlsplit
 
 APP = Path(__file__).resolve().parent
 FORMAT_1_MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
-MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
+FORMAT_2_MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
+MODULES = (*FORMAT_2_MODULES, "phone")
 APPLICATION_ID = 0x4C4F5331
-FORMAT = 2
+FORMAT = 3
+FORMATS = {1: FORMAT_1_MODULES, 2: FORMAT_2_MODULES, FORMAT: MODULES}
 SQLITE_FILE = "space.sqlite3"
 CLAIM_FILE = "setup-key.txt"
 AUTH_SCHEMA = """
@@ -108,12 +110,13 @@ def module_schemas(modules: tuple[str, ...]) -> str:
 
 
 def upgrade(conn: sqlite3.Connection) -> None:
-    """Add the tables introduced in format 2. Existing tables and rows are left as they are."""
-    if conn.execute("PRAGMA user_version").fetchone()[0] != 1:
+    """Add the tables introduced after this database was made. Existing tables and rows are left as they are."""
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == FORMAT or version not in FORMATS:
         return
-    added = tuple(name for name in MODULES if name not in FORMAT_1_MODULES)
+    added = tuple(name for name in MODULES if name not in FORMATS[version])
     try:
-        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + "\nPRAGMA user_version = 2;\nCOMMIT;")
+        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + f"\nPRAGMA user_version = {FORMAT};\nCOMMIT;")
     except sqlite3.Error:
         if conn.in_transaction:
             conn.rollback()
@@ -167,7 +170,7 @@ def _open_existing(storage: Path, mode: str, port: int, public_origin: str | Non
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             known = conn.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID
-            if known and version == 1:
+            if known and version in FORMATS and version != FORMAT:
                 raise InstanceError("这份数据来自旧版本。请先用 app.backup save 备份，再用 restore 恢复到新目录，"
                                     "恢复时会自动升级。原目录不会改动。")
             if not known or version != FORMAT:

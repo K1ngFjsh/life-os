@@ -75,6 +75,8 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Connect an AI assistant** · Compatible assistants can query the modules you grant through the Model Context Protocol (MCP), read-only. See [AI access](docs/ai-access.en.md).
 
+**Use the phone app** · Read and change the seven modules on your phone, and confirm suggestions from photos, speech and an AI. The phone connects through your own HTTPS address. See [the phone app guide](docs/phone-app.en.md).
+
 **On the roadmap**
 
 1. Support questions across modules and natural language entry. Ask for confirmation before changing important records.

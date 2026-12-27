@@ -1,0 +1,1799 @@
+{
+ "version": 1,
+ "modules": [
+  {
+   "id": "cellar",
+   "label": {
+    "en": "Cellar",
+    "zh": "酒窖"
+   },
+   "actions": [
+    {
+     "id": "add_bottle",
+     "kind": "add",
+     "label": {
+      "en": "Add wine",
+      "zh": "添加酒"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Wine",
+        "zh": "酒名"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "producer",
+       "type": "text",
+       "label": {
+        "en": "Producer",
+        "zh": "酒庄"
+       },
+       "max": 120
+      },
+      {
+       "key": "vintage",
+       "type": "text",
+       "label": {
+        "en": "Vintage",
+        "zh": "年份"
+       },
+       "max": 20
+      },
+      {
+       "key": "type",
+       "type": "text",
+       "label": {
+        "en": "Type",
+        "zh": "类型"
+       },
+       "max": 120,
+       "suggest": [
+        {
+         "en": "Red",
+         "zh": "红葡萄酒"
+        },
+        {
+         "en": "White",
+         "zh": "白葡萄酒"
+        },
+        {
+         "en": "Rosé",
+         "zh": "桃红葡萄酒"
+        },
+        {
+         "en": "Sparkling",
+         "zh": "起泡酒"
+        }
+       ]
+      },
+      {
+       "key": "region",
+       "type": "text",
+       "label": {
+        "en": "Region",
+        "zh": "产区"
+       },
+       "max": 120
+      },
+      {
+       "key": "country",
+       "type": "text",
+       "label": {
+        "en": "Country",
+        "zh": "国家"
+       },
+       "max": 120
+      },
+      {
+       "key": "grape",
+       "type": "text",
+       "label": {
+        "en": "Grape",
+        "zh": "品种"
+       },
+       "max": 120
+      },
+      {
+       "key": "volume_ml",
+       "type": "integer",
+       "label": {
+        "en": "Size (ml)",
+        "zh": "容量（毫升）"
+       },
+       "min": 1,
+       "max": 100000
+      },
+      {
+       "key": "price_hkd",
+       "type": "number",
+       "label": {
+        "en": "Price per bottle (HKD)",
+        "zh": "每瓶价格（港币）"
+       },
+       "min": 0,
+       "max": 100000000
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      },
+      {
+       "key": "qty",
+       "type": "integer",
+       "label": {
+        "en": "Bottles",
+        "zh": "瓶数"
+       },
+       "min": 1,
+       "max": 100000,
+       "required": true
+      },
+      {
+       "key": "location_id",
+       "type": "ref",
+       "label": {
+        "en": "Rack",
+        "zh": "仓位"
+       },
+       "ref": "cellar.location",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "edit_bottle",
+     "kind": "edit",
+     "label": {
+      "en": "Edit wine",
+      "zh": "修改酒"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cellar.bottle",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Wine",
+        "zh": "酒名"
+       },
+       "max": 160
+      },
+      {
+       "key": "producer",
+       "type": "text",
+       "label": {
+        "en": "Producer",
+        "zh": "酒庄"
+       },
+       "max": 120
+      },
+      {
+       "key": "vintage",
+       "type": "text",
+       "label": {
+        "en": "Vintage",
+        "zh": "年份"
+       },
+       "max": 20
+      },
+      {
+       "key": "type",
+       "type": "text",
+       "label": {
+        "en": "Type",
+        "zh": "类型"
+       },
+       "max": 120,
+       "suggest": [
+        {
+         "en": "Red",
+         "zh": "红葡萄酒"
+        },
+        {
+         "en": "White",
+         "zh": "白葡萄酒"
+        },
+        {
+         "en": "Rosé",
+         "zh": "桃红葡萄酒"
+        },
+        {
+         "en": "Sparkling",
+         "zh": "起泡酒"
+        }
+       ]
+      },
+      {
+       "key": "region",
+       "type": "text",
+       "label": {
+        "en": "Region",
+        "zh": "产区"
+       },
+       "max": 120
+      },
+      {
+       "key": "country",
+       "type": "text",
+       "label": {
+        "en": "Country",
+        "zh": "国家"
+       },
+       "max": 120
+      },
+      {
+       "key": "grape",
+       "type": "text",
+       "label": {
+        "en": "Grape",
+        "zh": "品种"
+       },
+       "max": 120
+      },
+      {
+       "key": "volume_ml",
+       "type": "integer",
+       "label": {
+        "en": "Size (ml)",
+        "zh": "容量（毫升）"
+       },
+       "min": 1,
+       "max": 100000
+      },
+      {
+       "key": "price_hkd",
+       "type": "number",
+       "label": {
+        "en": "Price per bottle (HKD)",
+        "zh": "每瓶价格（港币）"
+       },
+       "min": 0,
+       "max": 100000000
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      },
+      {
+       "key": "location_id",
+       "type": "ref",
+       "label": {
+        "en": "Rack",
+        "zh": "仓位"
+       },
+       "ref": "cellar.location"
+      }
+     ]
+    },
+    {
+     "id": "change_qty",
+     "kind": "mark",
+     "label": {
+      "en": "Change bottle count",
+      "zh": "增减瓶数"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cellar.bottle",
+       "required": true
+      },
+      {
+       "key": "delta",
+       "type": "integer",
+       "label": {
+        "en": "Change",
+        "zh": "增减"
+       },
+       "min": -100000,
+       "max": 100000,
+       "required": true
+      },
+      {
+       "key": "reason",
+       "type": "enum",
+       "label": {
+        "en": "Reason",
+        "zh": "原因"
+       },
+       "options": [
+        {
+         "value": "consume",
+         "label": {
+          "en": "Drank it",
+          "zh": "喝掉"
+         }
+        },
+        {
+         "value": "add",
+         "label": {
+          "en": "Bought more",
+          "zh": "新买"
+         }
+        },
+        {
+         "value": "correct",
+         "label": {
+          "en": "Correct the count",
+          "zh": "更正数量"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "delete_bottle",
+     "kind": "delete",
+     "label": {
+      "en": "Delete wine",
+      "zh": "删除酒"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cellar.bottle",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_location",
+     "kind": "add",
+     "label": {
+      "en": "Add rack",
+      "zh": "添加仓位"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Rack",
+        "zh": "仓位名称"
+       },
+       "max": 120,
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "edit_location",
+     "kind": "edit",
+     "label": {
+      "en": "Rename rack",
+      "zh": "重命名仓位"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cellar.location",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Rack",
+        "zh": "仓位名称"
+       },
+       "max": 120,
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dining",
+   "label": {
+    "en": "Restaurants",
+    "zh": "餐厅"
+   },
+   "actions": [
+    {
+     "id": "add_restaurant",
+     "kind": "add",
+     "label": {
+      "en": "Add restaurant",
+      "zh": "添加餐厅"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Restaurant",
+        "zh": "餐厅名称"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "cuisine",
+       "type": "text",
+       "label": {
+        "en": "Cuisine",
+        "zh": "菜系"
+       },
+       "max": 120
+      },
+      {
+       "key": "address",
+       "type": "text",
+       "label": {
+        "en": "Address",
+        "zh": "地址"
+       },
+       "max": 300
+      },
+      {
+       "key": "description",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      },
+      {
+       "key": "status",
+       "type": "enum",
+       "label": {
+        "en": "Status",
+        "zh": "状态"
+       },
+       "options": [
+        {
+         "value": "wish",
+         "label": {
+          "en": "Want to try",
+          "zh": "想去"
+         }
+        },
+        {
+         "value": "visited",
+         "label": {
+          "en": "Been there",
+          "zh": "去过"
+         }
+        },
+        {
+         "value": "closed",
+         "label": {
+          "en": "Closed",
+          "zh": "已关门"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "edit_restaurant",
+     "kind": "edit",
+     "label": {
+      "en": "Edit restaurant",
+      "zh": "修改餐厅"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "dining.restaurant",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Restaurant",
+        "zh": "餐厅名称"
+       },
+       "max": 160
+      },
+      {
+       "key": "cuisine",
+       "type": "text",
+       "label": {
+        "en": "Cuisine",
+        "zh": "菜系"
+       },
+       "max": 120
+      },
+      {
+       "key": "address",
+       "type": "text",
+       "label": {
+        "en": "Address",
+        "zh": "地址"
+       },
+       "max": 300
+      },
+      {
+       "key": "description",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      },
+      {
+       "key": "status",
+       "type": "enum",
+       "label": {
+        "en": "Status",
+        "zh": "状态"
+       },
+       "options": [
+        {
+         "value": "wish",
+         "label": {
+          "en": "Want to try",
+          "zh": "想去"
+         }
+        },
+        {
+         "value": "visited",
+         "label": {
+          "en": "Been there",
+          "zh": "去过"
+         }
+        },
+        {
+         "value": "closed",
+         "label": {
+          "en": "Closed",
+          "zh": "已关门"
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "delete_restaurant",
+     "kind": "delete",
+     "label": {
+      "en": "Delete restaurant and its visits",
+      "zh": "删除餐厅和到访记录"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "dining.restaurant",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_visit",
+     "kind": "add",
+     "label": {
+      "en": "Add a visit",
+      "zh": "记一次到访"
+     },
+     "fields": [
+      {
+       "key": "restaurant_id",
+       "type": "ref",
+       "label": {
+        "en": "Restaurant",
+        "zh": "餐厅"
+       },
+       "ref": "dining.restaurant",
+       "new": "restaurant_name"
+      },
+      {
+       "key": "restaurant_name",
+       "type": "text",
+       "label": {
+        "en": "New restaurant",
+        "zh": "新餐厅名称"
+       },
+       "max": 160
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Date",
+        "zh": "到访日期"
+       },
+       "past": true,
+       "required": true
+      },
+      {
+       "key": "meal",
+       "type": "text",
+       "label": {
+        "en": "Meal",
+        "zh": "餐次"
+       },
+       "max": 40
+      },
+      {
+       "key": "rating",
+       "type": "number",
+       "label": {
+        "en": "Rating (0.5 to 5)",
+        "zh": "评分（0.5 至 5）"
+       },
+       "min": 0.5,
+       "max": 5,
+       "step": 0.5
+      },
+      {
+       "key": "companions",
+       "type": "text",
+       "label": {
+        "en": "With",
+        "zh": "同行的人"
+       },
+       "max": 300
+      },
+      {
+       "key": "dishes",
+       "type": "text",
+       "label": {
+        "en": "Dishes",
+        "zh": "菜"
+       },
+       "max": 1000
+      },
+      {
+       "key": "spend_amount",
+       "type": "number",
+       "label": {
+        "en": "Spent",
+        "zh": "花费"
+       },
+       "min": 0,
+       "max": 100000000
+      },
+      {
+       "key": "spend_ccy",
+       "type": "text",
+       "label": {
+        "en": "Currency",
+        "zh": "币种"
+       },
+       "max": 3,
+       "letters": 3
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_visit",
+     "kind": "edit",
+     "label": {
+      "en": "Edit visit",
+      "zh": "修改到访"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "dining.visit",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Date",
+        "zh": "到访日期"
+       },
+       "past": true
+      },
+      {
+       "key": "meal",
+       "type": "text",
+       "label": {
+        "en": "Meal",
+        "zh": "餐次"
+       },
+       "max": 40
+      },
+      {
+       "key": "rating",
+       "type": "number",
+       "label": {
+        "en": "Rating (0.5 to 5)",
+        "zh": "评分（0.5 至 5）"
+       },
+       "min": 0.5,
+       "max": 5,
+       "step": 0.5
+      },
+      {
+       "key": "companions",
+       "type": "text",
+       "label": {
+        "en": "With",
+        "zh": "同行的人"
+       },
+       "max": 300
+      },
+      {
+       "key": "dishes",
+       "type": "text",
+       "label": {
+        "en": "Dishes",
+        "zh": "菜"
+       },
+       "max": 1000
+      },
+      {
+       "key": "spend_amount",
+       "type": "number",
+       "label": {
+        "en": "Spent",
+        "zh": "花费"
+       },
+       "min": 0,
+       "max": 100000000
+      },
+      {
+       "key": "spend_ccy",
+       "type": "text",
+       "label": {
+        "en": "Currency",
+        "zh": "币种"
+       },
+       "max": 3,
+       "letters": 3
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_visit",
+     "kind": "delete",
+     "label": {
+      "en": "Delete visit",
+      "zh": "删除到访"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "dining.visit",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "travel",
+   "label": {
+    "en": "Travel",
+    "zh": "旅行"
+   },
+   "actions": [
+    {
+     "id": "add_trip",
+     "kind": "add",
+     "label": {
+      "en": "Add trip",
+      "zh": "添加行程"
+     },
+     "fields": [
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Trip",
+        "zh": "行程名称"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "start_date",
+       "type": "date",
+       "label": {
+        "en": "Starts",
+        "zh": "出发日期"
+       },
+       "required": true
+      },
+      {
+       "key": "end_date",
+       "type": "date",
+       "label": {
+        "en": "Ends",
+        "zh": "结束日期"
+       },
+       "required": true
+      },
+      {
+       "key": "purpose",
+       "type": "enum",
+       "label": {
+        "en": "Purpose",
+        "zh": "目的"
+       },
+       "options": [
+        {
+         "value": "leisure",
+         "label": {
+          "en": "Leisure",
+          "zh": "休闲"
+         }
+        },
+        {
+         "value": "work",
+         "label": {
+          "en": "Work",
+          "zh": "工作"
+         }
+        },
+        {
+         "value": "family",
+         "label": {
+          "en": "Family",
+          "zh": "家庭"
+         }
+        },
+        {
+         "value": "other",
+         "label": {
+          "en": "Other",
+          "zh": "其他"
+         }
+        }
+       ]
+      },
+      {
+       "key": "companions",
+       "type": "text",
+       "label": {
+        "en": "With",
+        "zh": "同行的人"
+       },
+       "max": 300
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_trip",
+     "kind": "edit",
+     "label": {
+      "en": "Edit trip",
+      "zh": "修改行程"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "travel.trip",
+       "required": true
+      },
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Trip",
+        "zh": "行程名称"
+       },
+       "max": 160
+      },
+      {
+       "key": "start_date",
+       "type": "date",
+       "label": {
+        "en": "Starts",
+        "zh": "出发日期"
+       }
+      },
+      {
+       "key": "end_date",
+       "type": "date",
+       "label": {
+        "en": "Ends",
+        "zh": "结束日期"
+       }
+      },
+      {
+       "key": "purpose",
+       "type": "enum",
+       "label": {
+        "en": "Purpose",
+        "zh": "目的"
+       },
+       "options": [
+        {
+         "value": "leisure",
+         "label": {
+          "en": "Leisure",
+          "zh": "休闲"
+         }
+        },
+        {
+         "value": "work",
+         "label": {
+          "en": "Work",
+          "zh": "工作"
+         }
+        },
+        {
+         "value": "family",
+         "label": {
+          "en": "Family",
+          "zh": "家庭"
+         }
+        },
+        {
+         "value": "other",
+         "label": {
+          "en": "Other",
+          "zh": "其他"
+         }
+        }
+       ]
+      },
+      {
+       "key": "companions",
+       "type": "text",
+       "label": {
+        "en": "With",
+        "zh": "同行的人"
+       },
+       "max": 300
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_trip",
+     "kind": "delete",
+     "label": {
+      "en": "Delete trip and its stops",
+      "zh": "删除行程和停靠站"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "travel.trip",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_stop",
+     "kind": "add",
+     "label": {
+      "en": "Add stop",
+      "zh": "添加停靠站"
+     },
+     "fields": [
+      {
+       "key": "trip_id",
+       "type": "ref",
+       "label": {
+        "en": "Trip",
+        "zh": "行程"
+       },
+       "ref": "travel.trip",
+       "required": true
+      },
+      {
+       "key": "city",
+       "type": "text",
+       "label": {
+        "en": "City",
+        "zh": "城市"
+       },
+       "max": 120,
+       "required": true
+      },
+      {
+       "key": "country_code",
+       "type": "text",
+       "label": {
+        "en": "Country code (2 letters)",
+        "zh": "国家或地区代码（2 个字母）"
+       },
+       "max": 2,
+       "letters": 2,
+       "required": true
+      },
+      {
+       "key": "arrive",
+       "type": "date",
+       "label": {
+        "en": "Arrive",
+        "zh": "到达日期"
+       }
+      },
+      {
+       "key": "depart",
+       "type": "date",
+       "label": {
+        "en": "Leave",
+        "zh": "离开日期"
+       }
+      }
+     ]
+    },
+    {
+     "id": "delete_stop",
+     "kind": "delete",
+     "label": {
+      "en": "Delete stop",
+      "zh": "删除停靠站"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "travel.stop",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "remind",
+   "label": {
+    "en": "Reminders",
+    "zh": "提醒"
+   },
+   "actions": [
+    {
+     "id": "add_reminder",
+     "kind": "add",
+     "label": {
+      "en": "Add reminder",
+      "zh": "添加提醒"
+     },
+     "fields": [
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Reminder",
+        "zh": "提醒内容"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "repeat",
+       "type": "enum",
+       "label": {
+        "en": "Repeats",
+        "zh": "重复"
+       },
+       "options": [
+        {
+         "value": "once",
+         "label": {
+          "en": "Once",
+          "zh": "一次"
+         }
+        },
+        {
+         "value": "daily",
+         "label": {
+          "en": "Every day",
+          "zh": "每天"
+         }
+        },
+        {
+         "value": "weekly",
+         "label": {
+          "en": "Every week",
+          "zh": "每周"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Date, or first day",
+        "zh": "日期或开始日期"
+       },
+       "required": true
+      },
+      {
+       "key": "time",
+       "type": "time",
+       "label": {
+        "en": "Time",
+        "zh": "时间"
+       }
+      },
+      {
+       "key": "weekdays",
+       "type": "weekdays",
+       "label": {
+        "en": "Days of the week",
+        "zh": "星期几"
+       }
+      },
+      {
+       "key": "end_date",
+       "type": "date",
+       "label": {
+        "en": "Last day",
+        "zh": "最后一天"
+       }
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_reminder",
+     "kind": "edit",
+     "label": {
+      "en": "Edit reminder",
+      "zh": "修改提醒"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      },
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Reminder",
+        "zh": "提醒内容"
+       },
+       "max": 160
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Date, or first day",
+        "zh": "日期或开始日期"
+       }
+      },
+      {
+       "key": "time",
+       "type": "time",
+       "label": {
+        "en": "Time",
+        "zh": "时间"
+       }
+      },
+      {
+       "key": "weekdays",
+       "type": "weekdays",
+       "label": {
+        "en": "Days of the week",
+        "zh": "星期几"
+       }
+      },
+      {
+       "key": "end_date",
+       "type": "date",
+       "label": {
+        "en": "Last day",
+        "zh": "最后一天"
+       }
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "set_done",
+     "kind": "mark",
+     "label": {
+      "en": "Mark done or not done",
+      "zh": "标记完成或未完成"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Which day",
+        "zh": "哪一天"
+       },
+       "required": true
+      },
+      {
+       "key": "done",
+       "type": "boolean",
+       "label": {
+        "en": "Done",
+        "zh": "已完成"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "delete_reminder",
+     "kind": "delete",
+     "label": {
+      "en": "Delete reminder",
+      "zh": "删除提醒"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cards",
+   "label": {
+    "en": "Card payments",
+    "zh": "信用卡还款"
+   },
+   "actions": [
+    {
+     "id": "add_card",
+     "kind": "add",
+     "label": {
+      "en": "Add card",
+      "zh": "添加卡片"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Card nickname",
+        "zh": "卡片名称"
+       },
+       "max": 60,
+       "required": true
+      },
+      {
+       "key": "due_day",
+       "type": "integer",
+       "label": {
+        "en": "Due day of the month",
+        "zh": "每月还款日"
+       },
+       "min": 1,
+       "max": 31,
+       "required": true
+      },
+      {
+       "key": "bank",
+       "type": "text",
+       "label": {
+        "en": "Bank",
+        "zh": "银行"
+       },
+       "max": 60
+      },
+      {
+       "key": "last4",
+       "type": "text",
+       "label": {
+        "en": "Last 4 digits",
+        "zh": "尾号 4 位"
+       },
+       "max": 4,
+       "digits": 4
+      },
+      {
+       "key": "statement_day",
+       "type": "integer",
+       "label": {
+        "en": "Statement day",
+        "zh": "账单日"
+       },
+       "min": 1,
+       "max": 31
+      },
+      {
+       "key": "remind_days",
+       "type": "integer",
+       "label": {
+        "en": "Show in Home days before",
+        "zh": "提前几天显示在总览"
+       },
+       "min": 0,
+       "max": 30
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_card",
+     "kind": "edit",
+     "label": {
+      "en": "Edit card",
+      "zh": "修改卡片"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cards.card",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Card nickname",
+        "zh": "卡片名称"
+       },
+       "max": 60
+      },
+      {
+       "key": "due_day",
+       "type": "integer",
+       "label": {
+        "en": "Due day of the month",
+        "zh": "每月还款日"
+       },
+       "min": 1,
+       "max": 31
+      },
+      {
+       "key": "bank",
+       "type": "text",
+       "label": {
+        "en": "Bank",
+        "zh": "银行"
+       },
+       "max": 60
+      },
+      {
+       "key": "last4",
+       "type": "text",
+       "label": {
+        "en": "Last 4 digits",
+        "zh": "尾号 4 位"
+       },
+       "max": 4,
+       "digits": 4
+      },
+      {
+       "key": "statement_day",
+       "type": "integer",
+       "label": {
+        "en": "Statement day",
+        "zh": "账单日"
+       },
+       "min": 1,
+       "max": 31
+      },
+      {
+       "key": "remind_days",
+       "type": "integer",
+       "label": {
+        "en": "Show in Home days before",
+        "zh": "提前几天显示在总览"
+       },
+       "min": 0,
+       "max": 30
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "set_paid",
+     "kind": "mark",
+     "label": {
+      "en": "Mark paid or not paid",
+      "zh": "标记已还或未还"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cards.card",
+       "required": true
+      },
+      {
+       "key": "due_date",
+       "type": "date",
+       "label": {
+        "en": "Due date",
+        "zh": "到期日"
+       },
+       "required": true
+      },
+      {
+       "key": "paid",
+       "type": "boolean",
+       "label": {
+        "en": "Paid",
+        "zh": "已还款"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "delete_card",
+     "kind": "delete",
+     "label": {
+      "en": "Delete card and its payment records",
+      "zh": "删除卡片和还款记录"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "cards.card",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "signals",
+   "label": {
+    "en": "Signals",
+    "zh": "投资信号"
+   },
+   "actions": [
+    {
+     "id": "record_day",
+     "kind": "add",
+     "label": {
+      "en": "Record a day",
+      "zh": "登记一天"
+     },
+     "fields": [
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Date",
+        "zh": "日期"
+       },
+       "past": true,
+       "required": true
+      },
+      {
+       "key": "exposure",
+       "type": "enum",
+       "label": {
+        "en": "Position",
+        "zh": "状态"
+       },
+       "options": [
+        {
+         "value": "1",
+         "label": {
+          "en": "Holding",
+          "zh": "持有"
+         }
+        },
+        {
+         "value": "0",
+         "label": {
+          "en": "Out",
+          "zh": "空仓"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "close",
+       "type": "number",
+       "label": {
+        "en": "Closing value",
+        "zh": "收盘"
+       },
+       "min": 0,
+       "max": 1000000000
+      },
+      {
+       "key": "sma200",
+       "type": "number",
+       "label": {
+        "en": "200-day average",
+        "zh": "200 日均线"
+       },
+       "min": 0,
+       "max": 1000000000
+      }
+     ]
+    },
+    {
+     "id": "delete_day",
+     "kind": "delete",
+     "label": {
+      "en": "Delete a day",
+      "zh": "删除一天"
+     },
+     "fields": [
+      {
+       "key": "date",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "signals.day",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "news",
+   "label": {
+    "en": "News",
+    "zh": "新闻"
+   },
+   "actions": [
+    {
+     "id": "add_note",
+     "kind": "add",
+     "label": {
+      "en": "Write a news note",
+      "zh": "写一条新闻笔记"
+     },
+     "fields": [
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Title",
+        "zh": "标题"
+       },
+       "max": 200,
+       "required": true
+      },
+      {
+       "key": "summary",
+       "type": "longtext",
+       "label": {
+        "en": "Text",
+        "zh": "正文"
+       },
+       "max": 5000,
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "edit_note",
+     "kind": "edit",
+     "label": {
+      "en": "Edit my note",
+      "zh": "修改我的笔记"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "news.item",
+       "required": true
+      },
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Title",
+        "zh": "标题"
+       },
+       "max": 200
+      },
+      {
+       "key": "summary",
+       "type": "longtext",
+       "label": {
+        "en": "Text",
+        "zh": "正文"
+       },
+       "max": 5000
+      }
+     ]
+    },
+    {
+     "id": "delete_item",
+     "kind": "delete",
+     "label": {
+      "en": "Delete news item",
+      "zh": "删除新闻"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "news.item",
+       "required": true
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

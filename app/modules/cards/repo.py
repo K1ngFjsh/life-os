@@ -5,21 +5,40 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 
 from app import db
-from app.modules.cards.logic import card_status
+from app.modules.cards.logic import card_status, due_in_month
 
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def create_card(name: str, last4: str | None, due_day: int) -> int:
+def create_card(name: str, last4: str | None, due_day: int, *, bank: str | None = None,
+                statement_day: int | None = None, remind_days: int = 3, notes: str | None = None) -> int:
     now = _utc_now()
     with closing(db.get_connection()) as conn, conn:
         row = conn.execute(
-            "INSERT INTO cards (name, last4, due_day, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (name, last4, due_day, now, now),
+            "INSERT INTO cards (name, last4, due_day, bank, statement_day, remind_days, notes, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (name, last4, due_day, bank, statement_day, remind_days, notes, now, now),
         )
         return row.lastrowid
+
+
+def edit_card(card_id: int, changes: dict) -> None:
+    """Change only the given fields. Paid months stay paid when the due day changes."""
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "cards", card_id, {**changes, "updated_at": _utc_now()})
+        if "due_day" in changes:
+            for row in conn.execute("SELECT id, due_date FROM card_payments WHERE card_id = ?", (card_id,)).fetchall():
+                due = date.fromisoformat(row["due_date"])
+                conn.execute("UPDATE OR IGNORE card_payments SET due_date = ? WHERE id = ?",
+                             (due_in_month(due.year, due.month, changes["due_day"]).isoformat(), row["id"]))
+
+
+def delete_card(card_id: int) -> None:
+    """Delete a card. The schema removes its payment records with it."""
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM cards WHERE id = ?", (card_id,))
 
 
 def _status(card, paid, today):

@@ -143,7 +143,7 @@ uv run --locked python -m app.server demo
 
 ## 4. 为有数据的模块准备 PR
 
-- **读写边界**　在模块的 `repo.py` 中通过 `app.db.get_connection()` 访问当前实例。使用参数化 SQL。同一次操作的相关写入放在同一事务中。表单使用 POST 和 `{{ csrf_field(request) }}`，并在服务端校验输入。参考[提醒路由](../app/modules/remind/routes.py)和[提醒模板](../app/templates/remind.html)。
+- **读写边界**　在模块的 `repo.py` 中通过 `app.db.get_connection()` 访问当前实例。使用参数化 SQL。同一次操作的相关写入放在同一事务中。需要让几个 `repo.py` 函数一起成功或一起撤销时，把它们放进 `with db.transaction():`。表单使用 POST 和 `{{ csrf_field(request) }}`，并在服务端校验输入。参考[提醒路由](../app/modules/remind/routes.py)和[提醒模板](../app/templates/remind.html)。
 - **建表和升级**　在模块下添加 `schema.sql`，再把标识加入 [app/instance.py](../app/instance.py) 和 [tests/test_storage.py](../tests/test_storage.py) 各自的 `MODULES`。启动时只有新实例执行初始化建表。已有实例需要单独的迁移步骤。用虚构旧库验证升级、重复执行、失败回退和备份恢复。为新演示添加虚构记录时，使用 [seed_demo()](../app/demo_data.py) 收到的连接。
 - **权限和外部连接**　用两个临时实例验证数据隔离。为未登录访问、缺少 CSRF 令牌和无效输入补测试。可选外部服务默认关闭，演示与测试使用本地替身。说明启用后会发送哪些字段、发往哪里。
 - **提交和复用**　在 PR 中写明模块用途、兼容版本、所用数据、第三方素材授权、验证命令及结果。截图从全新虚构演示中截取。采用社区代码前，先在自己的分支审查读写路径、依赖和迁移，用临时实例走通场景，再备份和升级私人实例。

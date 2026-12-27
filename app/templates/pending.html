@@ -3,7 +3,7 @@
 {% block title %}待确认{% endblock %}
 {% block content %}
 <header class="module-heading">
-  <div><h1>待确认</h1><p>{{ items|length }} 件等你决定 <span>·</span> 你点过才会入库</p></div>
+  <div><h1>待确认</h1><p>{{ items|length + suggestions|length }} 件等你决定 <span>·</span> 你点过才会保存</p></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
@@ -46,6 +46,27 @@
   {% else %}<p class="module-empty">没有等你确认的扫描。</p>{% endfor %}
   </div>
 </section>
+{% if suggestions %}
+<section aria-labelledby="phone-items">
+  <h2 class="section-title" id="phone-items">手机应用里的建议</h2>
+  <p class="muted">要保存的，在手机应用里确认。这里只能跳过。</p>
+  <div class="scan-grid">
+  {% for item in suggestions %}
+    <article class="entry-panel scan-card">
+      <h3>{{ modules[item.module] }}：{{ item.label }}</h3>
+      <dl class="scan-facts">
+        {% for label, value, unsure in item.facts %}
+        <div><dt>{{ label }}</dt><dd>{{ value|visible }}{% if unsure %} <em>看不准</em>{% endif %}</dd></div>
+        {% endfor %}
+      </dl>
+      {% if item.note %}<p class="scan-hint">{{ item.note|visible }}</p>{% endif %}
+      <p class="record-stat">来自 {{ sources[item.source] }} <span>·</span> {{ item.created_at[:10] }}</p>
+      <form method="post" action="/pending/phone/{{ item.id }}">{{ csrf_field(request) }}<button class="secondary">跳过</button></form>
+    </article>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% if decided %}
 <section class="ledger" aria-labelledby="decided">
   <h2 id="decided">最近处理过</h2>
