@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app import accounts, db, mcp_server
 from app.modules.access import routes as access_routes
 from app.modules.cards import repo as cards_repo
+from app.modules.links import repo as links_repo
 from app.modules.phone import routes as phone_routes
 from app.modules.remind import repo as reminder_repo
 from app.web import MODULES, ROOT, render
@@ -81,11 +82,14 @@ def _dashboard(today: date) -> dict:
         session = conn.execute(
             "SELECT exercise, day, (SELECT count(*) FROM training_sessions) AS total "
             "FROM training_sessions ORDER BY day DESC, id DESC LIMIT 1").fetchone()
+        clothes = conn.execute("SELECT coalesce(sum(qty), 0), coalesce(sum(CASE WHEN status <> 'ready' THEN qty END), 0), "
+                               "(SELECT count(*) FROM belongings) FROM garments").fetchone()
         news_count = conn.execute("SELECT count(*) FROM news_items").fetchone()[0]
         news = conn.execute("""
             SELECT id, title, source FROM news_items ORDER BY published_at DESC, id DESC LIMIT 1
         """).fetchone()
 
+    thing_total, link_total = links_repo.totals()
     today_pending = sum(state == "t" for _, _, state in plan[today])
     if trip and trip["ahead"] is not None and trip["ahead"] > 0:
         trip_detail = f"下一程：{trip['title']} · {trip['ahead']} 天后"
@@ -135,6 +139,9 @@ def _dashboard(today: date) -> dict:
         "pending": Tile(waiting, "件", "等你点过才入库" if waiting else "没有等你确认的内容", waiting),
         "training": Tile(session["total"], "次", f"最近：{session['exercise']} · {session['day']}")
         if session else Tile(0, "次", "还未记录训练"),
+        "wardrobe": Tile(clothes[0], "件", f"在洗或借出 {clothes[1]} 件 · 随身物品 {clothes[2]} 样"
+                         if clothes[0] or clothes[2] else "记下衣服和出门要带的东西"),
+        "links": Tile(link_total, "条连接", f"连起 {thing_total} 样东西" if thing_total else "记录之间的关系会列在这里"),
         "news": Tile(news_count, "篇", news["source"] if news else "还未收录新闻"),
     }
     return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts)

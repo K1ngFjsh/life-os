@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "fields.html" import inputs %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
+{% block title %}衣柜{% endblock %}
+{% macro editor(kind, item) %}
+<details class="optional-fields"><summary>修改</summary>
+  <form class="stack" method="post" action="/wardrobe/{{ kind }}/{{ item.id }}">{{ csrf_field(request) }}
+    <div class="entry-grid-fields">{{ inputs(fields[kind], item) }}</div><button type="submit">保存修改</button></form>
+  <form method="post" action="/wardrobe/{{ kind }}/{{ item.id }}/delete">{{ csrf_field(request) }}<button class="small-action" type="submit">删除「{{ item.name }}」</button></form>
+</details>
+{% endmacro %}
+{% block content %}
+<header class="module-heading">
+  <div><h1>衣柜</h1><p>{{ total }} 件衣物 <span>·</span> {{ belongings|length }} 样随身物品</p></div>
+  <div class="module-actions"><a class="button" href="#add-garment">添加衣物</a><a class="module-link" href="#add-belonging">添加随身物品</a></div>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+<section aria-labelledby="garments">
+  <h2 class="section-title" id="garments">衣物</h2>
+  <nav class="filter-pills" aria-label="按种类筛选"><a href="/wardrobe"{% if not category %} aria-current="true"{% endif %}>全部</a>
+    {% for key, name in words.garment.category.items() if key in used %}<a href="/wardrobe?category={{ key }}"{% if key == category %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+  <div class="catalog-grid">
+  {% for item in garments %}
+    <article class="catalog-card">
+      <div class="record-top"><span>{{ words.garment.category[item.category] }}{% if item.color %} · {{ item.color }}{% endif %}</span>
+        <span class="record-status{% if item.status != 'ready' %} is-neutral{% endif %}">{{ words.garment.status[item.status] }}</span></div>
+      <h2>{{ item.name }}{% if item.qty > 1 %} × {{ item.qty }}{% endif %}</h2>
+      <p class="record-stat">{{ [words.garment.warmth[item.warmth] if item.warmth, words.garment.formality[item.formality] if item.formality, '下雨天用' if item.for_rain, item.place]|select|join(' · ') or '还没填保暖程度和正式程度' }}</p>
+      {{ editor('garment', item) }}
+    </article>
+  {% else %}<p class="module-empty">还没有衣物。先记几件常穿的就够用。</p>{% endfor %}
+  </div>
+</section>
+<section aria-labelledby="belongings">
+  <h2 class="section-title" id="belongings">随身物品</h2>
+  <div class="catalog-grid">
+  {% for item in belongings %}
+    <article class="catalog-card">
+      <div class="record-top"><span>{{ words.belonging.kind[item.kind] }}</span>{% if item.every_trip %}<span class="record-status">每次都带</span>{% endif %}</div>
+      <h2>{{ item.name }}</h2>
+      {% if item.expires_on %}<p class="record-stat">到期日 {{ item.expires_on }}{% if item.expires_on < today %} <span class="record-status is-urgent">已过期</span>{% elif item.expires_on <= soon %} <span class="record-status is-urgent">90 天内到期</span>{% endif %}</p>{% endif %}
+      {{ editor('belonging', item) }}
+    </article>
+  {% else %}<p class="module-empty">证件、充电器、转换插头，都可以记在这里。</p>{% endfor %}
+  </div>
+</section>
+{% for kind, title in (('garment', '添加衣物'), ('belonging', '添加随身物品')) %}
+<section class="entry-panel" aria-labelledby="add-{{ kind }}">
+  <h2 id="add-{{ kind }}">{{ title }}</h2>
+  {% if kind == 'belonging' %}<p class="muted">不要填证件号码，只记名称和到期日。</p>{% endif %}
+  <form class="stack" method="post" action="/wardrobe/{{ kind }}">{{ csrf_field(request) }}
+    <div class="entry-grid-fields">{{ inputs(fields[kind]) }}</div><button type="submit">{{ title }}</button></form>
+</section>
+{% endfor %}
+{% endblock %}

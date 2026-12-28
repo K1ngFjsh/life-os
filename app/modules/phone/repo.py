@@ -173,7 +173,7 @@ def waiting() -> list[dict]:
     with db.transaction(read_only=True) as conn:
         for row in conn.execute("SELECT * FROM phone_inbox WHERE status = 'open' ORDER BY id DESC").fetchall():
             spec, args, unsure = find(row["module"], row["action"]), json.loads(row["args"]), json.loads(row["unsure"])
-            found.append({**dict(row), "label": spec["label"]["zh"], "facts": [
+            found.append({**dict(row), "label": spec["label"]["zh"], "given": args, "doubts": unsure, "facts": [
                 (field["label"]["zh"], _shown(conn, field, args[field["key"]]), field["key"] in unsure)
                 for field in spec["fields"] if field["key"] in args]})
     return found

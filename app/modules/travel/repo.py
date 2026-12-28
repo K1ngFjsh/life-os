@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import closing
 from datetime import date, datetime, timezone
 
-from app import db
+from app import db, places
 
 TRIP_FIELDS = ("title", "start_date", "end_date", "purpose", "companions", "notes", "cover_photo")
 
@@ -141,11 +141,12 @@ def add_manual_stop(trip_id: int, city: str, country_code: str,
             "INSERT INTO countries (iso2, name_zh, name_en, continent) VALUES (?, ?, ?, '') "
             "ON CONFLICT(iso2) DO NOTHING", (country_code, country_code, country_code),
         )
-        # "hong kong" and a known Chinese name are the city already on record, not a new one.
-        wanted = " ".join(city.split()).casefold()
-        known = conn.execute("SELECT id, name_en, name_zh FROM cities WHERE country_iso2 = ? ORDER BY id", (country_code,))
-        city_id = next((row["id"] for row in known
-                        if wanted in {" ".join((row[key] or "").split()).casefold() for key in ("name_en", "name_zh")}), None)
+        # "hong kong" and "香港" are the city already on record, not a new one.
+        names = places.known(city, country_code)
+        wanted = {"name_zh": names[0] if names else None, "name_en": names[1] if names else city, "country_iso2": country_code}
+        rows = conn.execute("SELECT id, name_en, name_zh, country_iso2 FROM cities WHERE country_iso2 = ? ORDER BY id", (country_code,))
+        city_id = next((row["id"] for row in rows if places.same_city(row, wanted)), None)
         if city_id is None:
-            city_id = conn.execute("INSERT INTO cities (name_en, country_iso2) VALUES (?, ?)", (city, country_code)).lastrowid
+            city_id = conn.execute("INSERT INTO cities (name_zh, name_en, country_iso2) VALUES (?, ?, ?)",
+                                   (wanted["name_zh"], wanted["name_en"], country_code)).lastrowid
         return _append_stop(conn, trip_id, city_id, arrive, depart)

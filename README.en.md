@@ -77,6 +77,8 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Use the phone app** · Read and change the seven modules on your phone, and confirm suggestions from photos, speech and an AI. The phone connects through your own HTTPS address. See [the phone app guide](docs/phone-app.en.md).
 
+**Closet and knowledge map** · Record your clothes and the things you bring on trips. Trips, cities, restaurants, reminders and clothes are linked automatically, and you can add links yourself. See [the knowledge map guide](docs/knowledge-map.en.md).
+
 **On the roadmap**
 
 1. Support questions across modules and natural language entry. Ask for confirmation before changing important records.

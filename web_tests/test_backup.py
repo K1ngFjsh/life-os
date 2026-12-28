@@ -161,7 +161,7 @@ class BackupTests(unittest.TestCase):
         checkout = self.root / "life-os"
         package = checkout / "app"
         source_package = Path(__file__).resolve().parents[1] / "app"
-        files = [Path("__init__.py"), Path("backup.py"), Path("instance.py"), Path("core/schema.sql")]
+        files = [Path("__init__.py"), Path("backup.py"), Path("instance.py"), Path("places.py"), Path("core/schema.sql")]
         files.extend(Path("modules") / name / "schema.sql" for name in backup.MODULES)
         for relative in files:
             destination = package / relative

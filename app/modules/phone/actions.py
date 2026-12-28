@@ -14,6 +14,7 @@ from app.modules.phone.checks import Refused, check_args, find
 from app.modules.remind import repo as remind
 from app.modules.signals import repo as signals
 from app.modules.travel import repo as travel
+from app.modules.wardrobe import repo as wardrobe
 
 
 def record(conn, ref: str, identifier) -> dict:
@@ -211,6 +212,12 @@ HANDLERS = {
     "news.add_note": lambda conn, args, old, today: (news.create_local_item(args["title"], args["summary"]), None),
     "news.edit_note": _edit_note,
     "news.delete_item": lambda conn, args, old, today: news.delete_item(args["id"]),
+    "wardrobe.add_garment": lambda conn, args, old, today: (wardrobe.create("garments", args), None),
+    "wardrobe.edit_garment": lambda conn, args, old, today: wardrobe.edit("garments", args["id"], _changes(args)),
+    "wardrobe.delete_garment": lambda conn, args, old, today: wardrobe.delete("garments", args["id"]),
+    "wardrobe.add_belonging": lambda conn, args, old, today: (wardrobe.create("belongings", args), None),
+    "wardrobe.edit_belonging": lambda conn, args, old, today: wardrobe.edit("belongings", args["id"], _changes(args)),
+    "wardrobe.delete_belonging": lambda conn, args, old, today: wardrobe.delete("belongings", args["id"]),
 }
 
 

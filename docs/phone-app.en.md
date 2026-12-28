@@ -61,20 +61,20 @@ On your computer, open **AI 授权** (AI access), find **登录了应用的手�
 
 ## Change history
 
-Every change made from the phone leaves a record, including what was there before. Deleted content therefore stays in the database and in later backups. Changes made on the web pages are not in this history.
+Every change made from the phone leaves a record, including what was there before. Deleted content therefore stays in the database and in later backups. Of the web pages, only changes to the closet are in this history.
 
 A change and its record are written together. After a power cut or a lost connection you have both or neither. If the phone sends the same request again, it is not applied twice.
 
-## Upgrade older data to format 3
+## Upgrade older data to format 4
 
-The phone app needs the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
+The phone app, the closet and the knowledge map need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
 
 ```bash
-uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-03
-uv run --locked python -m app.backup restore ../life-os-backup-03 ../life-os-format-3
-uv run --locked python -m app.server serve --data-dir ../life-os-format-3 --port 8001
+uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04
+uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-4
+uv run --locked python -m app.server serve --data-dir ../life-os-format-4 --port 8001
 ```
 
-Formats 1 and 2 both upgrade directly. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
+Formats 1, 2 and 3 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
 
-**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 3.
+**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 4.

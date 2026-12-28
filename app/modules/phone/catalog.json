@@ -1794,6 +1794,690 @@
      ]
     }
    ]
+  },
+  {
+   "id": "wardrobe",
+   "label": {
+    "en": "Closet",
+    "zh": "衣柜"
+   },
+   "actions": [
+    {
+     "id": "add_garment",
+     "kind": "add",
+     "label": {
+      "en": "Add clothes",
+      "zh": "添加衣物"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Item",
+        "zh": "名称"
+       },
+       "max": 120,
+       "required": true
+      },
+      {
+       "key": "category",
+       "type": "enum",
+       "label": {
+        "en": "Type",
+        "zh": "种类"
+       },
+       "options": [
+        {
+         "value": "top",
+         "label": {
+          "en": "Top",
+          "zh": "上衣"
+         }
+        },
+        {
+         "value": "bottom",
+         "label": {
+          "en": "Trousers or skirt",
+          "zh": "裤子或裙子"
+         }
+        },
+        {
+         "value": "outer",
+         "label": {
+          "en": "Jacket or coat",
+          "zh": "外套"
+         }
+        },
+        {
+         "value": "dress",
+         "label": {
+          "en": "Dress or suit",
+          "zh": "连衣裙或套装"
+         }
+        },
+        {
+         "value": "shoes",
+         "label": {
+          "en": "Shoes",
+          "zh": "鞋"
+         }
+        },
+        {
+         "value": "underwear",
+         "label": {
+          "en": "Underwear and socks",
+          "zh": "内衣和袜子"
+         }
+        },
+        {
+         "value": "accessory",
+         "label": {
+          "en": "Accessory",
+          "zh": "配件"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "color",
+       "type": "text",
+       "label": {
+        "en": "Color",
+        "zh": "颜色"
+       },
+       "max": 60
+      },
+      {
+       "key": "warmth",
+       "type": "enum",
+       "label": {
+        "en": "Warmth",
+        "zh": "保暖程度"
+       },
+       "options": [
+        {
+         "value": "1",
+         "label": {
+          "en": "1 · Hot summer",
+          "zh": "1 · 盛夏"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "2 · Warm days",
+          "zh": "2 · 暖和天"
+         }
+        },
+        {
+         "value": "3",
+         "label": {
+          "en": "3 · Spring and autumn",
+          "zh": "3 · 春秋"
+         }
+        },
+        {
+         "value": "4",
+         "label": {
+          "en": "4 · Cold days",
+          "zh": "4 · 冷天"
+         }
+        },
+        {
+         "value": "5",
+         "label": {
+          "en": "5 · Deep winter",
+          "zh": "5 · 隆冬"
+         }
+        }
+       ]
+      },
+      {
+       "key": "formality",
+       "type": "enum",
+       "label": {
+        "en": "How formal",
+        "zh": "正式程度"
+       },
+       "options": [
+        {
+         "value": "casual",
+         "label": {
+          "en": "Casual",
+          "zh": "休闲"
+         }
+        },
+        {
+         "value": "smart",
+         "label": {
+          "en": "Smart",
+          "zh": "得体"
+         }
+        },
+        {
+         "value": "formal",
+         "label": {
+          "en": "Formal",
+          "zh": "正式"
+         }
+        }
+       ]
+      },
+      {
+       "key": "for_rain",
+       "type": "boolean",
+       "label": {
+        "en": "I use it in the rain",
+        "zh": "下雨天用"
+       }
+      },
+      {
+       "key": "qty",
+       "type": "integer",
+       "label": {
+        "en": "How many",
+        "zh": "件数"
+       },
+       "min": 1,
+       "max": 1000,
+       "required": true
+      },
+      {
+       "key": "status",
+       "type": "enum",
+       "label": {
+        "en": "Where it is now",
+        "zh": "现在的状态"
+       },
+       "options": [
+        {
+         "value": "ready",
+         "label": {
+          "en": "Ready",
+          "zh": "可以穿"
+         }
+        },
+        {
+         "value": "laundry",
+         "label": {
+          "en": "In the wash",
+          "zh": "在洗"
+         }
+        },
+        {
+         "value": "lent",
+         "label": {
+          "en": "Lent out",
+          "zh": "借出"
+         }
+        }
+       ]
+      },
+      {
+       "key": "place",
+       "type": "text",
+       "label": {
+        "en": "Kept in",
+        "zh": "放在哪里"
+       },
+       "max": 120
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_garment",
+     "kind": "edit",
+     "label": {
+      "en": "Edit clothes",
+      "zh": "修改衣物"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "wardrobe.garment",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Item",
+        "zh": "名称"
+       },
+       "max": 120
+      },
+      {
+       "key": "category",
+       "type": "enum",
+       "label": {
+        "en": "Type",
+        "zh": "种类"
+       },
+       "options": [
+        {
+         "value": "top",
+         "label": {
+          "en": "Top",
+          "zh": "上衣"
+         }
+        },
+        {
+         "value": "bottom",
+         "label": {
+          "en": "Trousers or skirt",
+          "zh": "裤子或裙子"
+         }
+        },
+        {
+         "value": "outer",
+         "label": {
+          "en": "Jacket or coat",
+          "zh": "外套"
+         }
+        },
+        {
+         "value": "dress",
+         "label": {
+          "en": "Dress or suit",
+          "zh": "连衣裙或套装"
+         }
+        },
+        {
+         "value": "shoes",
+         "label": {
+          "en": "Shoes",
+          "zh": "鞋"
+         }
+        },
+        {
+         "value": "underwear",
+         "label": {
+          "en": "Underwear and socks",
+          "zh": "内衣和袜子"
+         }
+        },
+        {
+         "value": "accessory",
+         "label": {
+          "en": "Accessory",
+          "zh": "配件"
+         }
+        }
+       ]
+      },
+      {
+       "key": "color",
+       "type": "text",
+       "label": {
+        "en": "Color",
+        "zh": "颜色"
+       },
+       "max": 60
+      },
+      {
+       "key": "warmth",
+       "type": "enum",
+       "label": {
+        "en": "Warmth",
+        "zh": "保暖程度"
+       },
+       "options": [
+        {
+         "value": "1",
+         "label": {
+          "en": "1 · Hot summer",
+          "zh": "1 · 盛夏"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "2 · Warm days",
+          "zh": "2 · 暖和天"
+         }
+        },
+        {
+         "value": "3",
+         "label": {
+          "en": "3 · Spring and autumn",
+          "zh": "3 · 春秋"
+         }
+        },
+        {
+         "value": "4",
+         "label": {
+          "en": "4 · Cold days",
+          "zh": "4 · 冷天"
+         }
+        },
+        {
+         "value": "5",
+         "label": {
+          "en": "5 · Deep winter",
+          "zh": "5 · 隆冬"
+         }
+        }
+       ]
+      },
+      {
+       "key": "formality",
+       "type": "enum",
+       "label": {
+        "en": "How formal",
+        "zh": "正式程度"
+       },
+       "options": [
+        {
+         "value": "casual",
+         "label": {
+          "en": "Casual",
+          "zh": "休闲"
+         }
+        },
+        {
+         "value": "smart",
+         "label": {
+          "en": "Smart",
+          "zh": "得体"
+         }
+        },
+        {
+         "value": "formal",
+         "label": {
+          "en": "Formal",
+          "zh": "正式"
+         }
+        }
+       ]
+      },
+      {
+       "key": "for_rain",
+       "type": "boolean",
+       "label": {
+        "en": "I use it in the rain",
+        "zh": "下雨天用"
+       }
+      },
+      {
+       "key": "qty",
+       "type": "integer",
+       "label": {
+        "en": "How many",
+        "zh": "件数"
+       },
+       "min": 1,
+       "max": 1000
+      },
+      {
+       "key": "status",
+       "type": "enum",
+       "label": {
+        "en": "Where it is now",
+        "zh": "现在的状态"
+       },
+       "options": [
+        {
+         "value": "ready",
+         "label": {
+          "en": "Ready",
+          "zh": "可以穿"
+         }
+        },
+        {
+         "value": "laundry",
+         "label": {
+          "en": "In the wash",
+          "zh": "在洗"
+         }
+        },
+        {
+         "value": "lent",
+         "label": {
+          "en": "Lent out",
+          "zh": "借出"
+         }
+        }
+       ]
+      },
+      {
+       "key": "place",
+       "type": "text",
+       "label": {
+        "en": "Kept in",
+        "zh": "放在哪里"
+       },
+       "max": 120
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_garment",
+     "kind": "delete",
+     "label": {
+      "en": "Delete clothes",
+      "zh": "删除衣物"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "wardrobe.garment",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_belonging",
+     "kind": "add",
+     "label": {
+      "en": "Add item to bring",
+      "zh": "添加随身物品"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Item",
+        "zh": "名称"
+       },
+       "max": 120,
+       "required": true
+      },
+      {
+       "key": "kind",
+       "type": "enum",
+       "label": {
+        "en": "Type",
+        "zh": "种类"
+       },
+       "options": [
+        {
+         "value": "document",
+         "label": {
+          "en": "Travel document",
+          "zh": "证件"
+         }
+        },
+        {
+         "value": "device",
+         "label": {
+          "en": "Device",
+          "zh": "设备"
+         }
+        },
+        {
+         "value": "other",
+         "label": {
+          "en": "Other",
+          "zh": "其他"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "expires_on",
+       "type": "date",
+       "label": {
+        "en": "Expires",
+        "zh": "到期日"
+       }
+      },
+      {
+       "key": "every_trip",
+       "type": "boolean",
+       "label": {
+        "en": "Bring on every trip",
+        "zh": "每次出门都带"
+       }
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_belonging",
+     "kind": "edit",
+     "label": {
+      "en": "Edit item to bring",
+      "zh": "修改随身物品"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "wardrobe.belonging",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Item",
+        "zh": "名称"
+       },
+       "max": 120
+      },
+      {
+       "key": "kind",
+       "type": "enum",
+       "label": {
+        "en": "Type",
+        "zh": "种类"
+       },
+       "options": [
+        {
+         "value": "document",
+         "label": {
+          "en": "Travel document",
+          "zh": "证件"
+         }
+        },
+        {
+         "value": "device",
+         "label": {
+          "en": "Device",
+          "zh": "设备"
+         }
+        },
+        {
+         "value": "other",
+         "label": {
+          "en": "Other",
+          "zh": "其他"
+         }
+        }
+       ]
+      },
+      {
+       "key": "expires_on",
+       "type": "date",
+       "label": {
+        "en": "Expires",
+        "zh": "到期日"
+       }
+      },
+      {
+       "key": "every_trip",
+       "type": "boolean",
+       "label": {
+        "en": "Bring on every trip",
+        "zh": "每次出门都带"
+       }
+      },
+      {
+       "key": "notes",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_belonging",
+     "kind": "delete",
+     "label": {
+      "en": "Delete item to bring",
+      "zh": "删除随身物品"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "wardrobe.belonging",
+       "required": true
+      }
+     ]
+    }
+   ]
   }
  ]
 }

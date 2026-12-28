@@ -142,10 +142,23 @@ def news(conn, only=None) -> list[dict]:
         WHERE ?1 IS NULL OR id = ?1 ORDER BY published_at DESC, id DESC LIMIT 200""", only)]
 
 
+def garments(conn, only=None) -> list[dict]:
+    return [{**item, "warmth": item["warmth"] and str(item["warmth"]), "for_rain": bool(item["for_rain"])} for item in _rows(conn, """
+        SELECT id, name, category, color, warmth, formality, for_rain, qty, status, place, notes, updated_at FROM garments
+        WHERE ?1 IS NULL OR id = ?1 ORDER BY category, name COLLATE NOCASE, id""", only)]
+
+
+def belongings(conn, only=None) -> list[dict]:
+    return [{**item, "every_trip": bool(item["every_trip"])} for item in _rows(conn, """
+        SELECT id, name, kind, expires_on, every_trip, notes, updated_at FROM belongings
+        WHERE ?1 IS NULL OR id = ?1 ORDER BY kind, name COLLATE NOCASE, id""", only)]
+
+
 RECORDS = {
     "cellar.location": locations, "cellar.bottle": bottles, "dining.restaurant": restaurants, "dining.visit": visits,
     "travel.trip": trips, "travel.stop": stops, "remind.reminder": reminders,
     "cards.card": lambda conn, only=None: _cards(only)[0], "signals.day": signal_days, "news.item": news,
+    "wardrobe.garment": garments, "wardrobe.belonging": belongings,
 }
 
 
@@ -199,7 +212,7 @@ def _same_visit(args: dict, dining: list[dict]) -> list[dict]:
             for visit in place["visits"] if visit["date"] == args.get("date")]
 
 
-def _inbox(conn, cellar: list[dict], dining: list[dict]) -> dict:
+def _inbox(conn, cellar: list[dict], dining: list[dict], wardrobe: dict) -> dict:
     waiting = ([_item(row) for row in conn.execute("SELECT *, NULL AS before FROM phone_inbox WHERE status = 'open' ORDER BY id DESC")]
                + [_scan(row) for row in conn.execute("SELECT * FROM pending_items WHERE status = 'open' ORDER BY id DESC")])
     decided = ([_item(row) for row in conn.execute(
@@ -210,10 +223,13 @@ def _inbox(conn, cellar: list[dict], dining: list[dict]) -> dict:
     wines = [(normalize_token(item["name"]), item["id"],
               " · ".join(filter(None, (item["name"], item["vintage"], item["location"], f"{item['qty']} 瓶")))) for item in cellar]
     places = [(normalize_token(item["name"]), item["id"], " · ".join(filter(None, (item["name"], item["city"])))) for item in dining]
+    owned = {"add_" + kind: [(normalize_token(item["name"]), item["id"], " · ".join(filter(None, (item["name"], item.get("color")))))
+                             for item in wardrobe[kind + "s"]] for kind in ("garment", "belonging")}
     for item in waiting:
         args = item["args"]
         item["similar"] = (_similar(args.get("name"), wines) if item["action"] == "add_bottle"
                            else _similar(args.get("name"), places) if item["action"] == "add_restaurant"
+                           else _similar(args.get("name"), owned[item["action"]]) if item["action"] in owned
                            else _same_visit(args, dining) if item["action"] == "add_visit" else [])
     waiting.sort(key=lambda item: item["created_at"], reverse=True)
     decided.sort(key=lambda item: item["decided_at"], reverse=True)
@@ -242,6 +258,7 @@ def take(user: str) -> dict:
     today = date.today()
     with db.transaction(read_only=True) as conn:
         cellar, dining = bottles(conn), restaurants(conn)
+        wardrobe = {"garments": garments(conn), "belongings": belongings(conn)}
         cards, payments = _cards()
         return {
             "version": 1, "at": utc_now(), "today": today.isoformat(), "user": user,
@@ -253,6 +270,7 @@ def take(user: str) -> dict:
                 "cards": {"cards": cards, "payments": payments},
                 "signals": {"days": signal_days(conn)},
                 "news": {"items": news(conn)},
+                "wardrobe": wardrobe,
             },
-            "inbox": _inbox(conn, cellar, dining), "changes": _changes(conn), "approvals": _approvals(conn),
+            "inbox": _inbox(conn, cellar, dining, wardrobe), "changes": _changes(conn), "approvals": _approvals(conn),
         }

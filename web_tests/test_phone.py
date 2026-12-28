@@ -804,8 +804,8 @@ class UpgradeTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
-    def test_formats_1_and_2_upgrade_only_in_the_restored_copy(self):
-        for version in (1, 2):
+    def test_formats_1_to_3_upgrade_only_in_the_restored_copy(self):
+        for version in (1, 2, 3):
             with self.subTest(version=version):
                 old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
                 with patch.object(instances, "MODULES", instances.FORMATS[version]):
@@ -818,7 +818,7 @@ class UpgradeTests(unittest.TestCase):
                 backup.save(old, saved)
                 backup.restore(saved, new)
                 upgraded = open_instance(new, "private")
-                for path, expected in ((source.database, version), (upgraded.database, 3)):
+                for path, expected in ((source.database, version), (upgraded.database, instances.FORMAT)):
                     with closing(sqlite3.connect(path)) as conn:
                         self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], expected)
                         self.assertEqual(conn.execute("SELECT name FROM cards").fetchall(), [("虚构卡",)])

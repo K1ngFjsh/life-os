@@ -17,7 +17,7 @@ SOURCES = {"camera", "voice", "typed", "ai", "device"}
 MAX_ID = 2**53 - 1
 MAX_TEXT = 10_000
 # These always hold something, so clearing them would store a default the owner never chose.
-ALWAYS_SET = {"status", "purpose", "remind_days"}
+ALWAYS_SET = {"status", "purpose", "remind_days", "for_rain", "every_trip"}
 _BAD = object()
 
 
