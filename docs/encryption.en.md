@@ -16,7 +16,7 @@ uv run --locked python -m app.backup new-password ../life-os-private
 uv run --locked python -m app.backup new-recovery-key ../life-os-private
 ```
 
-Both commands refuse to start while LIFE-OS runs on the same data, and LIFE-OS does not start while they run. They encrypt the whole database again with a new key and show a new recovery key and your user name. `new-password` also signs every browser and phone out. A large database takes a while and needs free space of about its own size. If the power fails halfway, one of the two passwords still opens it: try the new one, then the old one.
+Both commands refuse to start while LIFE-OS runs on the same data, and LIFE-OS does not start while they run. This relies on the file `in-use.lock` in the `instance` folder. Do not delete it while LIFE-OS runs. They encrypt the whole database again with a new key and show a new recovery key and your user name. `new-password` also signs every browser and phone out. A large database takes a while and needs free space of about its own size. If the power fails halfway, one of the two passwords still opens it: try the new one, then the old one.
 
 Earlier backups do not change. They still open with the password and recovery key of their time, but nothing from them opens the present database. If an old password or recovery key may have leaked, delete the old backups as well.
 
