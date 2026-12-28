@@ -1,5 +1,6 @@
 """Back up only temporary private instances containing fictional account and business data."""
 
+import io
 import re
 import secrets
 import shutil
@@ -9,6 +10,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -144,6 +146,17 @@ class BackupTests(unittest.TestCase):
         with self.assertRaises(InstanceError):
             backup.save(self.source, alias / ".." / "aliased-destination", self.password)
         self.assertFalse(self.archive.exists())
+
+    def test_a_terminal_without_chinese_still_shows_the_recovery_key(self):
+        self.claim()
+        shown = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")  # what a pipe gets on an English Windows
+        with (patch.object(sys, "argv", ["backup", "new-recovery-key", str(self.source)]), patch.object(sys, "stdout", shown),
+              patch.object(sys, "stdin", io.StringIO(self.password + "\n"))):
+            backup.main()
+        recovery = re.search(rb"([A-Z2-7]{4}-){7}[A-Z2-7]{4}", shown.buffer.getvalue()).group().decode()
+        keys = vault.read(self.instance.database.parent)
+        self.assertTrue(keys["confirmed"])
+        self.assertIsNotNone(vault.open_box(keys["boxes"], "recovery", recovery))
 
     def test_readme_backup_paths_from_a_checkout_beside_the_private_instance(self):
         self.claim()

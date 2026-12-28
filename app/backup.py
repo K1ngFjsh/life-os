@@ -277,6 +277,9 @@ def _show(folder: Path, recovery: str) -> None:
 
 def main() -> None:
     protect_memory()
+    # A pipe on an English Windows has no Chinese letters. The recovery key has to come out all the same.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description="备份或恢复已认领的 LIFE-OS 私人实例，或更换打开它的密码和恢复钥匙。")
     commands = parser.add_subparsers(dest="operation", required=True)
     for name, words in (("save", "备份到新目录"), ("restore", "从备份恢复到新目录，旧数据会同时升级并加密")):

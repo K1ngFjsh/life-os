@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sqlite3 as plain_sqlite  # what any other program on the computer would use
@@ -327,7 +328,8 @@ class VaultTests(unittest.TestCase):
         path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
         path.with_name(vault.NEW_KEY_FILE).chmod(0o666)
         vault.confirm(path.parent, recovery)
-        self.assertEqual(path.stat().st_mode & 0o077, 0)
+        if os.name != "nt":  # Windows has no such permission bits.
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
         path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
         self.assertTrue(accounts.check_password(open_instance(self.path, "private"), "owner", PASSWORD))
         # The right key with another instance's name is not accepted either.
