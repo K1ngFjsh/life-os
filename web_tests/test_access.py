@@ -130,7 +130,7 @@ class AccessTests(unittest.TestCase):
     def test_the_connection_cannot_write_and_offers_only_reading_tools(self):
         token, identifier = self.key("reader", "cellar")
         tools = self.rpc(token, "tools/list").json()["result"]["tools"]
-        self.assertEqual({tool["name"] for tool in tools}, {"list_modules", "search_records", "get_record"})
+        self.assertEqual({tool["name"] for tool in tools}, {"list_modules", "search_records", "get_record", "related_records"})
         self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools))
         with db.use_space(self.instance.database), closing(reader._connect(identifier)) as conn:
             with self.assertRaises(sqlite3.OperationalError):
@@ -175,7 +175,7 @@ class AccessTests(unittest.TestCase):
         for mode in ("legacy", "auto"):
             version, tools, records = asyncio.run(use(mode))
             versions.add(version)
-            self.assertEqual((tools, len(records)), (3, 1))
+            self.assertEqual((tools, len(records)), (4, 1))
         self.assertEqual(len(versions), 2, versions)
 
     # Boundaries
@@ -336,7 +336,7 @@ class AccessTests(unittest.TestCase):
         backup.save(self.root / "old", self.root / "saved")
         backup.restore(self.root / "saved", self.root / "new")
         for path, version in ((old.database, 1), (next((self.root / "saved").rglob("*.sqlite3")), 1),
-                              (open_instance(self.root / "new", "private").database, 2)):
+                              (open_instance(self.root / "new", "private").database, instances.FORMAT)):
             with closing(sqlite3.connect(path)) as conn:
                 self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], version)
                 self.assertEqual(conn.execute("SELECT name, qty FROM bottles").fetchall(), [("潮汐红", 3)])

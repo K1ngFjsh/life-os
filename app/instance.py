@@ -12,11 +12,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from app import places
+
 APP = Path(__file__).resolve().parent
 FORMAT_1_MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
-MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
+FORMAT_2_MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
+FORMAT_3_MODULES = (*FORMAT_2_MODULES, "phone")
+MODULES = (*FORMAT_3_MODULES, "wardrobe", "links")
 APPLICATION_ID = 0x4C4F5331
-FORMAT = 2
+FORMAT = 4
+FORMATS = {1: FORMAT_1_MODULES, 2: FORMAT_2_MODULES, 3: FORMAT_3_MODULES, FORMAT: MODULES}
 SQLITE_FILE = "space.sqlite3"
 CLAIM_FILE = "setup-key.txt"
 AUTH_SCHEMA = """
@@ -108,16 +113,38 @@ def module_schemas(modules: tuple[str, ...]) -> str:
 
 
 def upgrade(conn: sqlite3.Connection) -> None:
-    """Add the tables introduced in format 2. Existing tables and rows are left as they are."""
-    if conn.execute("PRAGMA user_version").fetchone()[0] != 1:
+    """Add the tables introduced after this database was made. Existing tables and rows are left as they are.
+
+    Every older record also gets its place in 知识图谱, in the same transaction.
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == FORMAT or version not in FORMATS:
         return
-    added = tuple(name for name in MODULES if name not in FORMAT_1_MODULES)
+    added = tuple(name for name in MODULES if name not in FORMATS[version])
     try:
-        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + "\nPRAGMA user_version = 2;\nCOMMIT;")
+        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + "\n"
+                           + (APP / "modules" / "links" / "backfill.sql").read_text(encoding="utf-8"))
+        _join_cities(conn)
+        conn.execute(f"PRAGMA user_version = {FORMAT}")
+        conn.commit()
     except sqlite3.Error:
         if conn.in_transaction:
             conn.rollback()
         raise
+
+
+def _join_cities(conn: sqlite3.Connection) -> None:
+    """Older versions stored 香港 and Hong Kong as two cities. Mark them as the same one and keep both rows."""
+    keys = ("name_zh", "name_en", "country_iso2")
+    rows = [dict(zip(("thing", *keys), row)) for row in conn.execute(
+        f"SELECT t.id, {', '.join('c.' + key for key in keys)} FROM cities c "
+        "JOIN things t ON t.kind = 'city' AND t.row_id = CAST(c.id AS TEXT) ORDER BY c.id")]
+    for index, row in enumerate(rows):
+        first = next((other for other in rows[:index]
+                      if other["country_iso2"] == row["country_iso2"] and places.same_city(other, row)), None)
+        if first:
+            conn.execute("INSERT INTO links (from_id, rel, to_id, state, origin, reason) "
+                         "VALUES (?, 'same_as', ?, 'confirmed', 'owner', '升级时按城市的中英文名合并')", (row["thing"], first["thing"]))
 
 
 def _check_storage(storage: Path) -> None:
@@ -167,7 +194,7 @@ def _open_existing(storage: Path, mode: str, port: int, public_origin: str | Non
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             known = conn.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID
-            if known and version == 1:
+            if known and version in FORMATS and version != FORMAT:
                 raise InstanceError("这份数据来自旧版本。请先用 app.backup save 备份，再用 restore 恢复到新目录，"
                                     "恢复时会自动升级。原目录不会改动。")
             if not known or version != FORMAT:

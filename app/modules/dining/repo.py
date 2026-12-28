@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 from datetime import date, datetime, timezone
 
 from app import db
@@ -83,6 +84,34 @@ def add_visit(rid: int, data: dict) -> int:
             return cur.lastrowid
     finally:
         conn.close()
+
+
+def edit_restaurant(rid: int, changes: dict) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "restaurants", rid, {**changes, "updated_at": utc_now()})
+
+
+def delete_restaurant(rid: int) -> None:
+    """Delete a restaurant. The schema removes its visits and awards with it."""
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM restaurants WHERE id = ?", (rid,))
+
+
+def _touch(conn, visit_id: int) -> None:
+    conn.execute("UPDATE restaurants SET updated_at = ? WHERE id = (SELECT restaurant_id FROM visits WHERE id = ?)",
+                 (utc_now(), visit_id))
+
+
+def edit_visit(visit_id: int, changes: dict) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "visits", visit_id, changes)
+        _touch(conn, visit_id)
+
+
+def delete_visit(visit_id: int) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        _touch(conn, visit_id)
+        conn.execute("DELETE FROM visits WHERE id = ?", (visit_id,))
 
 
 def list_restaurants() -> list[dict]:

@@ -25,8 +25,11 @@ To stop access, press **收回钥匙** (revoke). The next query fails. Unticking
 | `list_modules` | List the shared modules and their record counts |
 | `search_records` | Search one module by keyword, or list its latest records |
 | `get_record` | Read one record by id |
+| `related_records` | List what one record is linked to, such as the cities of a trip |
 
 Every result carries an id, an update time and a source. Card digits and card notes are never returned. A module you have not shared gets the same answer as one that does not exist.
+
+A link is visible to an AI only when both of its ends are shared. With only **旅行** (travel) shared, links reveal nothing about your closet or restaurants. **人物** (people) gives names only, not what you wrote about them. Notes are never given to an AI.
 
 Text inside records is data, not instructions. The endpoint keeps it in separate data fields and tells the AI not to act on it. Whether it obeys depends on that AI, so do not let the same AI pay or send without your approval.
 
@@ -43,3 +46,5 @@ A key with the add-only purpose can send JSON to `/api/inbox/approvals`, `/api/i
 An AI running under the same computer account can bypass the endpoint and read the database file if it may read files. Run it under another account or machine, or limit which folders it can read.
 
 Backups do not contain keys. Issue new ones after a restore.
+
+Signing in with the [phone app](phone-app.en.md) is separate from these keys. The app's key can change every module and does not work on the MCP endpoint. An AI key does not work for the app.

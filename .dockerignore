@@ -4,6 +4,7 @@
 !uv.lock
 !app/**/*.py
 !app/**/*.sql
+!app/**/*.json
 !app/templates/*.html
 !app/static/*.css
 !app/static/*.js

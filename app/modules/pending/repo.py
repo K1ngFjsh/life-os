@@ -6,6 +6,7 @@ from contextlib import closing
 
 from app import db
 from app.modules.cellar import repo as cellar
+from app.text import clean_text
 
 TEXT_LIMITS = {"name": 160, "producer": 120, "vintage": 20, "type": 120, "position": 120}
 FIELDS = {*TEXT_LIMITS, "volume_ml"}
@@ -27,7 +28,7 @@ def _clean(entry: dict) -> dict:
         value = entry.get(key)
         if value is not None and (not isinstance(value, str) or len(value) > limit):
             raise PendingError(f"字段 {key} 无效或太长。")
-        clean[key] = (value or "").strip() or None
+        clean[key] = clean_text(value or "") or None
     volume = entry.get("volume_ml")
     if volume is not None and (isinstance(volume, bool) or not isinstance(volume, int) or not 1 <= volume <= 100_000):
         raise PendingError("容量须为毫升整数。")
@@ -85,7 +86,7 @@ def decided(limit: int = 30) -> list[dict]:
             "SELECT * FROM pending_items WHERE status <> 'open' ORDER BY updated_at DESC, id DESC LIMIT ?", (limit,))]
 
 
-def _claim(item_id: int, status: str) -> dict:
+def claim(item_id: int, status: str) -> dict:
     """Move an open scan to its decision once, so a double click cannot add stock twice."""
     if not 0 < item_id < 2**63:
         raise PendingError("找不到这条待确认的扫描。")
@@ -99,19 +100,19 @@ def _claim(item_id: int, status: str) -> dict:
         return dict(row)
 
 
-def _finish(item_id: int, status: str, bottle_id: int | None = None, qty: int | None = None) -> None:
+def finish(item_id: int, status: str, bottle_id: int | None = None, qty: int | None = None) -> None:
     with closing(db.get_connection()) as conn, conn:
         conn.execute("UPDATE pending_items SET status = ?, bottle_id = ?, qty_added = ?, updated_at = ? WHERE id = ?",
                      (status, bottle_id, qty, cellar.utc_now(), item_id))
 
 
 def skip(item_id: int) -> None:
-    _claim(item_id, "skipped")
+    claim(item_id, "skipped")
 
 
 def match(item_id: int) -> None:
     """The bottle is already on record. Stock stays as it is."""
-    _claim(item_id, "matched")
+    claim(item_id, "matched")
 
 
 def confirm(item_id: int, name: str, qty: int, *, location_id: int | None = None, bottle_id: int | None = None) -> None:
@@ -123,7 +124,7 @@ def confirm(item_id: int, name: str, qty: int, *, location_id: int | None = None
         raise PendingError("请选择加到哪条记录，或放进哪个仓位。")
     if location_id is not None and not 1 <= len(name) <= TEXT_LIMITS["name"]:
         raise PendingError("请填写 1 至 160 个字符的酒名。")
-    item = _claim(item_id, "added")
+    item = claim(item_id, "added")
     try:
         if bottle_id is not None:
             if cellar.change_qty(bottle_id, qty, "scan") is None:
@@ -134,6 +135,6 @@ def confirm(item_id: int, name: str, qty: int, *, location_id: int | None = None
                  "volume_ml": item["volume_ml"], "qty": qty, "location_id": location_id}, reason="scan")
             bottle_id = bottle["id"]
     except BaseException:
-        _finish(item_id, "open")
+        finish(item_id, "open")
         raise
-    _finish(item_id, "added", bottle_id, qty)
+    finish(item_id, "added", bottle_id, qty)

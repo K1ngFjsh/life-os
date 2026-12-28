@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 from app import db
 
 HEALTH = "training"
-READABLE = ("cellar", "dining", "travel", "remind", "cards", "signals", "news", "approvals", "pending", "training")
+READABLE = ("cellar", "dining", "travel", "remind", "cards", "signals", "news", "approvals", "pending", "training",
+            "wardrobe", "places", "people")
 WRITABLE = ("approvals", "pending", "training")
 PREFIX = {"reader": "lifeos_ai_", "writer": "lifeos_dev_"}
 

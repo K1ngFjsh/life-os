@@ -9,7 +9,7 @@ from app import db
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news",
-           "approvals", "pending", "training", "access")
+           "approvals", "pending", "training", "access", "phone", "wardrobe", "links")
 
 
 class SpaceStorageTests(unittest.TestCase):
@@ -30,7 +30,9 @@ class SpaceStorageTests(unittest.TestCase):
                     for row in tables:
                         identifier = '"' + row["name"].replace('"', '""') + '"'
                         with self.subTest(table=row["name"]):
-                            self.assertEqual(connection.execute(f"SELECT COUNT(*) FROM {identifier}").fetchone()[0], 0)
+                            rows = connection.execute(f"SELECT COUNT(*) FROM {identifier}").fetchone()[0]
+                            # link_types holds the rules of 知识图谱, not records.
+                            self.assertEqual(rows > 0, row["name"] == "link_types")
 
     def test_nested_spaces_restore_the_outer_database(self):
         with TemporaryDirectory() as directory:

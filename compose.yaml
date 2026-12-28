@@ -1,5 +1,8 @@
 x-runtime: &runtime
   build: .
+  environment:
+    # Decides which day is today. Set TZ in the shell or in .env to use another place.
+    TZ: ${TZ:-Asia/Hong_Kong}
   read_only: true
   cap_drop: [ALL]
   security_opt:

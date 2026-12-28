@@ -39,6 +39,9 @@ TOOLS = [
     _tool("get_record", "按编号读取一条记录。Read one record by id.", {
         "module": _MODULE, "id": {"type": "string", "maxLength": 200},
     }, ("module", "id")),
+    _tool("related_records", "列出与一条记录相连的其他记录，例如行程去的城市。只含已开放的模块。List what one record is linked to.", {
+        "module": _MODULE, "id": {"type": "string", "maxLength": 200},
+    }, ("module", "id")),
 ]
 
 
@@ -59,6 +62,8 @@ def _run(key_id: int, name: str, args: dict) -> dict:
         return reader.modules(key_id)
     if name == "get_record":
         return reader.get(key_id, args["module"], args["id"])
+    if name == "related_records":
+        return reader.related(key_id, args["module"], args["id"])
     limit, offset = args.get("limit", 20), args.get("offset", 0)
     if not _integer(limit, 1, reader.MAX_ROWS) or not _integer(offset, 0, 1_000_000):
         raise ValueError(f"limit 须为 1 至 {reader.MAX_ROWS}，offset 须为 0 或正整数。")

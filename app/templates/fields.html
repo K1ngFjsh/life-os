@@ -1,0 +1,11 @@
+{# Draw inputs from the list of actions in catalog.json, so the web page and the phone app ask for the same things. #}
+{% macro inputs(fields, values={}, unsure=[]) -%}
+{% for field in fields %}{% set value = values[field.key] if field.key in values else none %}{% set label = field.label.zh ~ ('（看不准）' if field.key in unsure else '') %}
+{% if field.type == 'boolean' %}<label class="tick"><input type="checkbox" name="{{ field.key }}" value="yes"{% if value %} checked{% endif %}> {{ label }}</label>
+{% elif field.type == 'enum' %}<label class="field">{{ label }}<select name="{{ field.key }}"{% if field.required %} required{% endif %}>
+  {% if field.key != 'status' %}<option value="">{{ '请选择' if field.required else '不填' }}</option>{% endif %}
+  {% for option in field.options %}<option value="{{ option.value }}"{% if value is not none and value|string == option.value %} selected{% endif %}>{{ option.label.zh }}</option>{% endfor %}</select></label>
+{% elif field.type == 'longtext' %}<label class="field">{{ label }}<textarea name="{{ field.key }}" maxlength="{{ field.max }}" rows="2">{{ value if value is not none else '' }}</textarea></label>
+{% else %}<label class="field">{{ label }}<input name="{{ field.key }}"{% if field.type == 'date' %} type="date"{% elif field.type == 'integer' %} type="number" min="{{ field.min }}" max="{{ field.max }}"{% else %} maxlength="{{ field.max }}"{% endif %} value="{{ value if value is not none else (1 if field.key == 'qty' else '') }}"{% if field.required %} required{% endif %}></label>
+{% endif %}{% endfor %}
+{%- endmacro %}

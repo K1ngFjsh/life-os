@@ -28,7 +28,7 @@ def _redirect(request: Request, setup: bool):
     return None
 
 
-def _allow_attempt(request: Request) -> bool:
+def allow_attempt(request: Request) -> bool:
     # This server runs one event loop and accepts only local connections.
     state = request.app.state
     if not hasattr(state, "login_attempts"):
@@ -53,7 +53,7 @@ async def create_account(request: Request):
     redirect = _redirect(request, True)
     if redirect:
         return redirect
-    if not _allow_attempt(request):
+    if not allow_attempt(request):
         return _page(request, "setup.html", "尝试次数过多，请一分钟后再试。", 429)
     form = await request.form()
     username = str(form.get("username", "")).strip()
@@ -81,7 +81,7 @@ async def login_submit(request: Request):
     redirect = _redirect(request, False)
     if redirect:
         return redirect
-    if not _allow_attempt(request):
+    if not allow_attempt(request):
         return _page(request, "login.html", "尝试次数过多，请一分钟后再试。", 429)
     instance = request.app.state.instance
     form = await request.form()

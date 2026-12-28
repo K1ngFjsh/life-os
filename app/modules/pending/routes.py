@@ -7,24 +7,54 @@ from fastapi.responses import RedirectResponse
 
 from app.modules.cellar import repo as cellar
 from app.modules.pending import repo
+from app.modules.phone import checks, repo as phone
+from app.modules.wardrobe import routes as wardrobe
 from app.web import render
 
 router = APIRouter(prefix="/pending")
 FIELDS = {"name": "酒名", "producer": "酒庄", "vintage": "年份", "type": "类型", "volume_ml": "容量", "position": "位置"}
+SOURCES = {"camera": "拍照", "voice": "语音", "typed": "打字", "ai": "AI 建议", "device": "设备"}
 STATUS = {"added": "已入库", "matched": "已有记录，库存没变", "skipped": "已跳过"}
-MESSAGES = {"added": "已按你填的瓶数入库。", "matched": "已标为同一瓶，库存没有变。", "skipped": "已跳过，库存没有变。"}
+MESSAGES = {"added": "已按你填的瓶数入库。", "matched": "已标为同一瓶，库存没有变。", "skipped": "已跳过，没有存任何内容。",
+            "saved": "已保存到衣柜。"}
+CLOSET = {"add_" + kind: fields for kind, fields in wardrobe.FIELDS.items()}
 
 
 def _page(request: Request, error: str = "", status: int = 200):
     locations, _ = cellar.inventory()
-    return render(request, "pending.html", items=repo.open_items(), decided=repo.decided(), locations=locations,
-                  fields=FIELDS, statuses=STATUS, error=error, status_code=status,
+    return render(request, "pending.html", items=repo.open_items(), suggestions=phone.waiting(), sources=SOURCES,
+                  modules={name: module["label"]["zh"] for name, module in checks.MODULES.items()}, decided=repo.decided(), locations=locations,
+                  fields=FIELDS, closet=CLOSET, statuses=STATUS, error=error, status_code=status,
                   message=MESSAGES.get(request.query_params.get("notice")))
 
 
 @router.get("")
 def index(request: Request):
     return _page(request)
+
+
+@router.post("/phone/{item_id:int}")
+async def skip_suggestion(request: Request, item_id: int):
+    try:
+        phone.settle(f"item-{item_id}", "skipped")
+    except checks.Refused as refusal:
+        return _page(request, str(refusal), refusal.status)
+    return RedirectResponse("/pending?notice=skipped", status_code=303)
+
+
+@router.post("/phone/{item_id:int}/save")
+async def save_to_closet(request: Request, item_id: int):
+    form = await request.form()
+    item = next((item for item in phone.waiting() if item["id"] == item_id), None)
+    try:
+        if item is None:
+            raise checks.Refused("这条已经处理过了。", "This was already decided.", "conflict", 409)
+        if item["module"] != "wardrobe" or item["action"] not in CLOSET:
+            raise checks.Refused("这条请在手机应用里确认。", "Confirm this one in the phone app.")
+        phone.confirm(f"item-{item_id}", wardrobe.form_args(form, CLOSET[item["action"]]))
+    except checks.Refused as refusal:
+        return _page(request, str(refusal), refusal.status)
+    return RedirectResponse("/pending?notice=saved", status_code=303)
 
 
 @router.post("/{item_id:int}")

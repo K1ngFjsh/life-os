@@ -18,6 +18,35 @@ def create_daily(title: str, start: date) -> int:
         return row.lastrowid
 
 
+def create(title: str, repeat: str, day: date, *, time: str | None = None, weekdays: list[int] | None = None,
+           end: date | None = None, note: str | None = None) -> int:
+    """Add a reminder that happens once, every day, or on chosen days of the week."""
+    values = {"title": title, "note": note, "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    if repeat == "once":
+        values |= {"kind": "once", "due_date": day.isoformat(), "due_time": time}
+    else:
+        values |= {"kind": "repeat", "start_date": day.isoformat(), "end_date": end and end.isoformat(), "time": time}
+        values |= {"every_days": 1} if repeat == "daily" else {"weekdays": ",".join(map(str, weekdays))}
+    with closing(db.get_connection()) as conn, conn:
+        return conn.execute(f"INSERT INTO remind_items ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                            tuple(values.values())).lastrowid
+
+
+def edit(item_id: int, changes: dict) -> None:
+    """Change only the given columns. A single reminder moved to another day is no longer done."""
+    with closing(db.get_connection()) as conn, conn:
+        if "due_date" in changes:
+            conn.execute("UPDATE remind_items SET done_at = NULL WHERE id = ? AND due_date IS NOT ?",
+                         (item_id, changes["due_date"]))
+        db.update_row(conn, "remind_items", item_id, changes)
+
+
+def delete(item_id: int) -> None:
+    """Delete a reminder. The schema removes its feedback, moves and pauses with it."""
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM remind_items WHERE id = ?", (item_id,))
+
+
 def _history(conn, item_id):
     events = {date.fromisoformat(r["occ_date"]): dict(r) for r in
               conn.execute("SELECT * FROM remind_events WHERE item_id = ?", (item_id,))}
@@ -29,13 +58,28 @@ def _history(conn, item_id):
     return events, moves, pauses
 
 
-def week_plan(first: date, today: date) -> dict:
-    last = first + timedelta(days=6)
-    days = {first + timedelta(days=i): [] for i in range(7)}
+def _histories(conn) -> dict:
+    """The same as _history for every reminder, in three queries."""
+    found = {}
+    def of(item_id):
+        return found.setdefault(item_id, ({}, {}, []))
+    for row in conn.execute("SELECT * FROM remind_events"):
+        of(row["item_id"])[0][date.fromisoformat(row["occ_date"])] = dict(row)
+    for row in conn.execute("SELECT * FROM remind_moves"):
+        of(row["item_id"])[1][date.fromisoformat(row["from_date"])] = date.fromisoformat(row["to_date"])
+    for row in conn.execute("SELECT * FROM remind_pauses ORDER BY paused_on"):
+        of(row["item_id"])[2].append((date.fromisoformat(row["paused_on"]), logic.d(row["resumed_on"])))
+    return found
+
+
+def week_plan(first: date, today: date, length: int = 7) -> dict:
+    last = first + timedelta(days=length - 1)
+    days = {first + timedelta(days=i): [] for i in range(length)}
     with closing(db.get_connection()) as conn:
+        histories = _histories(conn)
         for row in conn.execute("SELECT * FROM remind_items WHERE kind = 'repeat' AND archived = 0 ORDER BY title, id"):
             item = dict(row)
-            events, moves, pauses = _history(conn, item["id"])
+            events, moves, pauses = histories.get(item["id"], ({}, {}, []))
             # Include a later occurrence moved into this week.
             until = max([last] + [key for key, day in moves.items() if first <= day <= last])
             for occurrence, status in logic.states(item, until, today, events, moves, pauses):
@@ -54,7 +98,18 @@ def week_plan(first: date, today: date) -> dict:
     return days
 
 
-def set_done(item_id: int, key: date, today: date, done: bool, first: date) -> bool:
+def overdue(before: date) -> list[dict]:
+    """List reminders for a single day before the given one that were never done, oldest first."""
+    with closing(db.get_connection()) as conn:
+        return [dict(row) for row in conn.execute(
+            "SELECT id, title, due_date, due_time FROM remind_items WHERE kind = 'once' AND archived = 0 "
+            "AND done_at IS NULL AND due_date < ? ORDER BY due_date, due_time, id", (before.isoformat(),))]
+
+
+def set_done(item_id: int, key: date, today: date, done: bool, first: date | None = None) -> bool:
+    """Mark one occurrence, in the week that starts on `first` or, without it, on any day up to today."""
+    last = min(today, first + timedelta(days=6)) if first else today
+    first = first or date.min
     if not 1 <= item_id < 2**63:
         return False
     with closing(db.get_connection()) as conn, conn:
@@ -63,14 +118,14 @@ def set_done(item_id: int, key: date, today: date, done: bool, first: date) -> b
         if row is None:
             return False
         if row["kind"] == "once":
-            if key.isoformat() != row["due_date"] or not first <= key <= min(today, first + timedelta(days=6)):
+            if key.isoformat() != row["due_date"] or not first <= key <= last:
                 return False
             timestamp = (row["done_at"] or datetime.now(timezone.utc).isoformat(timespec="seconds")) if done else None
             conn.execute("UPDATE remind_items SET done_at = ? WHERE id = ?", (timestamp, item_id))
             return True
         events, moves, pauses = _history(conn, item_id)
         actual = moves.get(key, key)
-        if not first <= actual <= min(today, first + timedelta(days=6)):
+        if not first <= actual <= last:
             return False
         occurrences = logic.scheduled(dict(row), key, events, moves, pauses)
         if not occurrences or occurrences[-1].occ != key:

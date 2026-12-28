@@ -122,6 +122,38 @@ def _watch(connection, now, timestamp):
     )
 
 
+def _closet_and_links(connection, today, timestamp):
+    for garment in [
+        ("云纹白衬衫", "top", "白", 2, "smart", 0, 3, "ready", "左边衣柜"), ("灯贝条纹针织衫", "top", "蓝白", 3, "casual", 0, 1, "ready", "抽屉二"),
+        ("纸月灰长裤", "bottom", "灰", 3, "smart", 0, 2, "ready", "左边衣柜"), ("苇岸帆布裤", "bottom", "卡其", 3, "casual", 0, 1, "laundry", None),
+        ("折云薄外套", "outer", "藏青", 3, "smart", 0, 1, "ready", "门口"), ("雾丘长大衣", "outer", "炭灰", 5, "smart", 0, 1, "lent", None),
+        ("步道皮鞋", "shoes", "棕", 3, "smart", 0, 1, "ready", "鞋柜"), ("纸船折叠伞", "accessory", "黄", None, None, 1, 1, "ready", "门口"),
+    ]:
+        connection.execute(
+            """INSERT INTO garments(name, category, color, warmth, formality, for_rain, qty, status, place, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (*garment, timestamp, timestamp))
+    for name, kind, days, every_trip in [("纸月旅行证", "document", 60, 1), ("手机充电器", "device", None, 1), ("群岛转换插头", "device", None, 0)]:
+        connection.execute(
+            "INSERT INTO belongings(name, kind, expires_on, every_trip, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (name, kind, days and (today + timedelta(days=days)).isoformat(), every_trip, timestamp, timestamp))
+
+    # Records above already have their things and links. These are the ones an owner adds by hand.
+    person = connection.execute("INSERT INTO things(kind, module, label, note) VALUES ('person', 'people', '林小舟', '虚构人物。喜欢纸船。')").lastrowid
+    note = connection.execute("INSERT INTO things(kind, module, label, note) VALUES ('note', 'notes', '折云港散步路线', '先去旧车站，再沿河走到灯塔。')").lastrowid
+    thing = "(SELECT id FROM things WHERE kind = ? AND label = ?)"
+    connection.execute("UPDATE trips SET companions = '林小舟、周远' WHERE title = '折云港周末散步'")
+    for first, rel, second in [
+        (("trip", "折云港周末散步"), "with", person), (note, "about", ("city", "折云港")), (("news", "折云港举办纸船展"), "about", ("city", "折云港")),
+        (("reminder", "整理纸船展的速写"), "for", ("trip", "折云港周末散步")), (("trip", "苇岸采风手记"), "forgot", ("belonging", "群岛转换插头")),
+    ]:
+        ends, args = [], []
+        for end in (first, second):
+            ends.append("?" if isinstance(end, int) else thing)
+            args.extend([end] if isinstance(end, int) else end)
+        connection.execute(f"INSERT INTO links(from_id, rel, to_id, state, origin) VALUES ({ends[0]}, ?, {ends[1]}, 'confirmed', 'owner')",
+                           (*args[:1 if isinstance(first, int) else 2], rel, *args[1 if isinstance(first, int) else 2:]))
+
+
 def seed_demo(connection: Connection) -> None:
     """Populate a fresh demo inside the caller's initialization transaction."""
     today = date.today()
@@ -174,3 +206,4 @@ def seed_demo(connection: Connection) -> None:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '[]', '[]', '[]', '{}')""",
             (identifier, identifier, "纸月虚构通讯", title, published, timestamp, timestamp, summary),
         )
+    _closet_and_links(connection, today, timestamp)

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
+{% block title %}{{ thing.label|visible }}{% endblock %}
+{% block content %}
+<header class="module-heading">
+  <div><h1>{{ thing.label|visible }}</h1><p>{{ kinds[thing.kind] }} <span>·</span> {{ links|length }} 条连接</p></div>
+  <div class="module-actions">{% if page %}<a class="module-link" href="{{ page }}">打开原记录</a>{% endif %}<a class="module-link" href="/links">返回知识图谱</a></div>
+</header>
+{% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if own and thing.note %}<section class="entry-panel"><p class="thing-note">{{ thing.note }}</p></section>{% endif %}
+<section class="ledger" aria-labelledby="linked">
+  <h2 id="linked">连接</h2>
+  {% if links %}<div class="table-wrap"><table><thead><tr><th>关系</th><th>连到</th><th>种类</th><th>来源</th></tr></thead><tbody>
+  {% for link in links %}<tr><td>{{ link.words }}</td><th scope="row"><a href="/links/{{ link.id }}">{{ link.label|visible }}</a></th><td>{{ kinds[link.kind] }}</td>
+    <td>{% if link.origin == 'record' %}来自记录{% else %}<form method="post" action="/links/{{ thing.id }}/unlink">{{ csrf_field(request) }}<input type="hidden" name="link" value="{{ link.link_id }}">
+      {% if link.reason %}{{ link.reason|visible }} {% endif %}<button class="small-action" type="submit" aria-label="取消与{{ link.label|visible }}的连接">取消连接</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}<p class="muted">还没有连接。</p>{% endif %}
+</section>
+{% if further %}
+<section class="ledger" aria-labelledby="further">
+  <h2 id="further">再远一步</h2>
+  <ul class="stop-sequence">{% for item in further %}<li><a href="/links/{{ item.id }}">{{ item.label|visible }}</a> {{ kinds[item.kind] }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if names %}
+<section class="entry-panel" aria-labelledby="people">
+  <h2 id="people">记录里提到的人</h2>
+  <p class="muted">点一下，这个人就会成为单独的人物，以后可以查到和他们有关的行程和到访。</p>
+  <div class="actions">{% for name in names %}<form method="post" action="/links/{{ thing.id }}/person">{{ csrf_field(request) }}<input type="hidden" name="name" value="{{ name }}"><button class="secondary" type="submit">连接 {{ name|visible }}</button></form>{% endfor %}</div>
+</section>
+{% endif %}
+<section class="entry-panel" aria-labelledby="add-link">
+  <h2 id="add-link">手动连接</h2>
+  <form class="compact-entry" method="get" action="/links/{{ thing.id }}#add-link">
+    <label class="field">先找到要连接的东西<input name="q" type="search" maxlength="120" value="{{ query }}" required></label><button class="secondary" type="submit">查找</button></form>
+  {% if query %}{% for item in found %}
+  <form class="compact-entry link-row" method="post" action="/links/{{ thing.id }}/link">{{ csrf_field(request) }}<input type="hidden" name="to" value="{{ item.id }}">
+    <label class="field">{{ thing.label|visible }}<select name="choice">{% for choice in item.choices %}<option value="{{ choice.value }}">{{ choice.label }}</option>{% endfor %}</select></label>
+    <p class="link-target"><strong>{{ item.label|visible }}</strong> {{ kinds[item.kind] }}</p><button type="submit">连接</button></form>
+  {% else %}<p class="muted">没有找到「{{ query }}」。</p>{% endfor %}{% endif %}
+</section>
+{% if own %}
+<section class="entry-panel" aria-labelledby="edit-own">
+  <h2 id="edit-own">修改{{ kinds[thing.kind] }}</h2>
+  <form class="stack" method="post" action="/links/{{ thing.id }}/edit">{{ csrf_field(request) }}
+    <label class="field">名称<input name="label" maxlength="120" value="{{ thing.label }}" required></label>
+    <label class="field">内容<textarea name="note" maxlength="5000" rows="4">{{ thing.note or '' }}</textarea></label><button type="submit">保存</button></form>
+  <form method="post" action="/links/{{ thing.id }}/delete">{{ csrf_field(request) }}<button class="small-action" type="submit">删除，连接也一起删除</button></form>
+</section>
+{% endif %}
+{% endblock %}

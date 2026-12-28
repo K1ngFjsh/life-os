@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from app.instance import (
-    APP, APPLICATION_ID, AUTH_SCHEMA, FORMAT, FORMAT_1_MODULES, MODULES, SQLITE_FILE,
+    APP, APPLICATION_ID, AUTH_SCHEMA, FORMATS, MODULES, SQLITE_FILE,
     InstanceError, _check_storage, local_path, module_schemas, upgrade,
 )
 
@@ -58,9 +58,9 @@ def _expected_tables(modules: tuple[str, ...]) -> dict[str, set[str]]:
 def _check_snapshot(conn: sqlite3.Connection) -> None:
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if (conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID
-            or version not in {1, FORMAT}):
+            or version not in FORMATS):
         raise InstanceError("数据库格式与当前 LIFE-OS 版本不匹配。")
-    for name, required in _expected_tables(FORMAT_1_MODULES if version == 1 else MODULES).items():
+    for name, required in _expected_tables(FORMATS[version]).items():
         columns = {row[0] for row in conn.execute("SELECT name FROM pragma_table_info(?)", (name,))}
         if not required.issubset(columns):
             raise InstanceError("数据库缺少当前版本所需的表或字段。")
@@ -93,9 +93,13 @@ def _snapshot(database: Path, output: Path, restore: bool) -> None:
         with dest:
             dest.execute("DELETE FROM instance_sessions")
             # A key revoked after the backup must not come back to life.
-            if dest.execute("PRAGMA user_version").fetchone()[0] >= 2:
+            version = dest.execute("PRAGMA user_version").fetchone()[0]
+            if version >= 2:
                 dest.execute("DELETE FROM access_grants")
                 dest.execute("DELETE FROM access_keys")
+            # Nor may a phone that was signed out.
+            if version >= 3:
+                dest.execute("DELETE FROM phone_sessions")
             dest.execute("UPDATE instance_info SET identifier=?, csrf_key=?, claim_digest=NULL WHERE id=1",
                          (secrets.token_hex(12), secrets.token_bytes(32)))
         # Remove free pages that may still hold data previously deleted in the source.
