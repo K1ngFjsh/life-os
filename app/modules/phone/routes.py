@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
@@ -87,6 +87,21 @@ def sign_out(request: Request):
 @router.get("/v1/snapshot")
 def read(request: Request):
     return JSONResponse({"lifeos": 1, "snapshot": snapshot.take(request.state.phone["user"])})
+
+
+@router.get("/v1/plan")
+def plan(request: Request):
+    """The reminders of any week or month up to a year away, for the calendar."""
+    today = date.today()
+    try:
+        first = date.fromisoformat(request.query_params.get("first", ""))
+        length = int(request.query_params.get("days", ""))
+    except ValueError:
+        first, length = date.min, 0
+    if not 1 <= length <= 42 or abs(first - today) > timedelta(days=400):
+        return accounts.app_error(400, "日历只能看前后一年，每次最多 42 天。",
+                                  "The calendar shows one year back and ahead, up to 42 days at a time.", "refused")
+    return JSONResponse({"lifeos": 1, "days": snapshot.plan(first, today, length)})
 
 
 @router.post("/v1/actions")

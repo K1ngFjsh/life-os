@@ -386,6 +386,21 @@ class ActionTests(PhoneCase):
         self.assertEqual([item["id"] for item in self.modules["remind"]["reminders"]], [once])
         self.assertEqual(self.sql("SELECT count(*) FROM remind_events"), [(0,)])
 
+    def test_the_calendar_reaches_a_year_each_way(self):
+        ahead, far = day(100), day(370)
+        self.do("remind.add_reminder", title="一百天后寄明信片", repeat="once", date=ahead, time="09:00")
+        daily = self.do("remind.add_reminder", title="画一片叶子", repeat="daily", date=day(-60))
+        self.do("remind.set_done", id=daily, date=day(-50), done=True)
+        answer = self.send("GET", f"/plan?first={ahead}&days=7").json()
+        self.assertEqual([entry["date"] for entry in answer["days"]], [day(100 + offset) for offset in range(7)])
+        self.assertEqual([item["title"] for item in answer["days"][0]["items"]], ["一百天后寄明信片", "画一片叶子"])
+        past = self.send("GET", f"/plan?first={day(-51)}&days=2").json()["days"]
+        self.assertEqual([entry["items"][0]["state"] for entry in past], ["missed", "done"])
+        self.assertEqual(len(self.send("GET", f"/plan?first={far}&days=42").json()["days"]), 42)
+        for query in ("", "?first=soon&days=7", f"?first={day(0)}&days=0", f"?first={day(0)}&days=43", f"?first={day(401)}&days=7", "?first=0001-01-01&days=7"):
+            self.assertEqual(self.send("GET", "/plan" + query).status_code, 400, query)
+        self.assertEqual(self.web.get(API + f"/plan?first={ahead}&days=7").status_code, 401)
+
     def test_cards(self):
         due = TODAY + timedelta(days=2)
         card = self.do("cards.add_card", name="云帆练习卡", due_day=due.day, last4="7391", bank="纸月银行", remind_days=5)
@@ -429,6 +444,8 @@ class ActionTests(PhoneCase):
         self.assertEqual(self.changes[0]["args"], {"date": day(0), "exposure": "1", "close": None})
         self.refuse("signals.record_day", "状态", date=day(0), exposure=None)
         self.assertEqual(self.changes[0]["before"]["close"], 1234.5)
+        self.do("signals.record_day", date=day(0), exposure="1", flip_level=88)
+        self.assertEqual(self.modules["signals"]["days"][0]["flip_level"], 88)
         self.refuse("signals.record_day", "日期", date=day(1), exposure="1")
         self.do("signals.delete_day", date=day(0))
         self.refuse("signals.delete_day", "已不存在", 404, date=day(0))
