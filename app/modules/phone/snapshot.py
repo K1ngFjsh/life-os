@@ -9,9 +9,12 @@ from app.modules.cards import repo as cards_repo
 from app.modules.cellar.repo import normalize_token, utc_now
 from app.modules.remind import repo as remind_repo
 from app.modules.remind.logic import parse_weekdays
+from app.modules.travel import repo as travel_repo
 from app.text import clean_text
 
 STATES = {"d": "done", "p": "done", "m": "missed", "q": "missed", "t": "today", "f": "later", "c": "cancelled"}
+# What this LIFE-OS can store for the app. The app hides fields and changes of a higher level.
+LEVEL = 2
 SCAN_FIELDS = ("name", "producer", "vintage", "type", "volume_ml")
 
 
@@ -28,28 +31,38 @@ def locations(conn, only=None) -> list[dict]:
 def bottles(conn, only=None) -> list[dict]:
     return _rows(conn, """
         SELECT b.id, b.name, b.producer, b.vintage, b.type, b.region, b.country, b.grape, b.volume_ml, b.price_hkd,
-               b.notes, b.qty, b.location_id, l.name AS location, coalesce(b.updated_at, b.created_at) AS updated_at
+               b.drink_window, b.pairing, b.scores, b.notes, b.qty, b.location_id, l.name AS location, coalesce(b.updated_at, b.created_at) AS updated_at
         FROM bottles b JOIN cellar_locations l ON l.id = b.location_id
         WHERE ?1 IS NULL OR b.id = ?1 ORDER BY l.sort, l.name, b.name, b.id""", only)
+
+
+def stock_log(conn) -> list[dict]:
+    """The latest bottles in and out. A deleted wine keeps its lines."""
+    return _rows(conn, "SELECT id, bottle_id, bottle_name, delta, reason, at FROM stock_log ORDER BY id DESC LIMIT 200")
 
 
 def visits(conn, only=None) -> list[dict]:
     return _rows(conn, """
         SELECT v.id, v.restaurant_id, r.name AS restaurant, v.date, v.meal, v.rating, v.companions, v.dishes,
-               v.spend_amount, v.spend_ccy, v.notes
+               v.pax, v.occasion, v.revisit, v.spend_amount, v.spend_ccy, v.notes
         FROM visits v JOIN restaurants r ON r.id = v.restaurant_id
         WHERE ?1 IS NULL OR v.id = ?1 ORDER BY v.date DESC, v.id DESC""", only)
 
 
 def restaurants(conn, only=None) -> list[dict]:
     found = _rows(conn, """
-        SELECT r.id, r.name, r.cuisine, r.address, r.description, r.status, coalesce(c.name_zh, c.name_en) AS city,
+        SELECT r.id, r.name, r.cuisine, r.address, r.description, r.status, r.price_band,
+               r.booking_platform, r.booking_url, r.booking_lead_note, coalesce(c.name_zh, c.name_en) AS city,
                r.prior_visits AS visit_count, coalesce(r.updated_at, r.created_at) AS updated_at
         FROM restaurants r LEFT JOIN cities c ON c.id = r.city_id
         WHERE ?1 IS NULL OR r.id = ?1 ORDER BY r.updated_at DESC, r.id DESC""", only)
     by_id = {place["id"]: place for place in found}
     for place in found:
-        place["visits"] = []
+        place["visits"], place["awards"] = [], []
+    for award in _rows(conn, "SELECT restaurant_id, guide, value, year FROM guide_awards ORDER BY year DESC, id"):
+        place = by_id.get(award.pop("restaurant_id"))
+        if place:
+            place["awards"].append(award)
     for visit in visits(conn):
         del visit["restaurant"]
         place = by_id.get(visit.pop("restaurant_id"))
@@ -85,6 +98,16 @@ def trips(conn, only=None) -> list[dict]:
     return found
 
 
+def wishes(conn, only=None) -> list[dict]:
+    found = _rows(conn, """
+        SELECT b.id, b.title, b.kind, b.best_months, b.priority, b.note, b.done_trip_id, t.title AS done_trip
+        FROM bucket_list b LEFT JOIN trips t ON t.id = b.done_trip_id
+        WHERE ?1 IS NULL OR b.id = ?1 ORDER BY b.done_trip_id IS NOT NULL, b.priority, b.id DESC""", only)
+    for wish in found:
+        wish["best_months"] = travel_repo.parse_months(wish["best_months"])
+    return found
+
+
 def _repeat(item) -> str:
     """Name the pattern, or 'other' for those that only the web page's data can hold."""
     if item["kind"] == "once":
@@ -93,11 +116,13 @@ def _repeat(item) -> str:
         return "other"
     if item["weekdays"]:
         return "other" if item["every_days"] else "weekly"
-    return "daily" if item["every_days"] in (None, 1) else "other"
+    return "daily" if item["every_days"] in (None, 1) else "interval"
 
 
 def reminders(conn, only=None) -> list[dict]:
     found = []
+    paused = {row["item_id"]: row["paused_on"] for row in conn.execute(
+        "SELECT item_id, min(paused_on) AS paused_on FROM remind_pauses WHERE resumed_on IS NULL GROUP BY item_id")}
     for item in conn.execute("SELECT * FROM remind_items WHERE archived = 0 AND (?1 IS NULL OR id = ?1) "
                              "ORDER BY coalesce(due_date, start_date) DESC, id DESC", (only,)):
         once = item["kind"] == "once"
@@ -105,7 +130,31 @@ def reminders(conn, only=None) -> list[dict]:
             "id": item["id"], "title": item["title"], "repeat": _repeat(item),
             "date": item["due_date"] if once else item["start_date"], "time": item["due_time"] if once else item["time"],
             "weekdays": [] if once else parse_weekdays(item["weekdays"]), "end_date": None if once else item["end_date"],
+            "every_days": None if once or item["every_days"] in (None, 1) else item["every_days"],
+            "goal_id": item["goal_id"], "paused": paused.get(item["id"]),
             "note": item["note"], "done": once and item["done_at"] is not None})
+    return found
+
+
+def topics(conn, only=None) -> list[dict]:
+    return _rows(conn, """
+        SELECT t.id, t.goal_id, g.title AS goal, t.name, t.pct FROM remind_topics t JOIN remind_goals g ON g.id = t.goal_id
+        WHERE ?1 IS NULL OR t.id = ?1 ORDER BY t.sort, t.id""", only)
+
+
+def goals(conn, only=None) -> list[dict]:
+    """Countdowns, the nearest first. Hours are those written down on the reminders that belong to one."""
+    found = _rows(conn, """
+        SELECT g.id, g.title, g.exam_date, g.target_hours, g.note, (
+            SELECT coalesce(sum(e.amount), 0) FROM remind_events e JOIN remind_items i ON i.id = e.item_id
+            WHERE i.goal_id = g.id AND e.status = 'done') AS hours
+        FROM remind_goals g WHERE ?1 IS NULL OR g.id = ?1 ORDER BY g.exam_date IS NULL, g.exam_date, g.id""", only)
+    by_id = {goal["id"]: goal for goal in found}
+    for goal in found:
+        goal["topics"] = []
+    for topic in topics(conn):
+        if topic["goal_id"] in by_id:
+            by_id[topic["goal_id"]]["topics"].append({key: topic[key] for key in ("id", "name", "pct")})
     return found
 
 
@@ -128,7 +177,7 @@ def _cards(only=None) -> tuple[list[dict], list[dict]]:
     keys = ("id", "name", "bank", "last4", "due_day", "statement_day", "remind_days", "notes")
     return ([{**{key: card[key] for key in keys}, "due_date": status.due_date.isoformat(), "days": status.days,
               "state": status.status} for card, status in found if only in (None, card["id"])],
-            [{key: row[key] for key in ("id", "card_id", "card_name", "due_date", "paid_at")} for row in payments])
+            [{key: row[key] for key in ("id", "card_id", "card_name", "due_date", "paid_at", "amount_hkd")} for row in payments])
 
 
 def signal_days(conn, only=None) -> list[dict]:
@@ -145,7 +194,8 @@ def news(conn, only=None) -> list[dict]:
 
 RECORDS = {
     "cellar.location": locations, "cellar.bottle": bottles, "dining.restaurant": restaurants, "dining.visit": visits,
-    "travel.trip": trips, "travel.stop": stops, "remind.reminder": reminders,
+    "travel.trip": trips, "travel.stop": stops, "travel.wish": wishes,
+    "remind.reminder": reminders, "remind.goal": goals, "remind.topic": topics,
     "cards.card": lambda conn, only=None: _cards(only)[0], "signals.day": signal_days, "news.item": news,
 }
 
@@ -245,12 +295,13 @@ def take(user: str) -> dict:
         cellar, dining = bottles(conn), restaurants(conn)
         cards, payments = _cards()
         return {
-            "version": 1, "at": utc_now(), "today": today.isoformat(), "user": user,
+            "version": 1, "level": LEVEL, "at": utc_now(), "today": today.isoformat(), "user": user,
             "modules": {
-                "cellar": {"locations": locations(conn), "bottles": cellar},
+                "cellar": {"locations": locations(conn), "bottles": cellar, "log": stock_log(conn)},
                 "dining": {"restaurants": dining},
-                "travel": {"trips": trips(conn)},
-                "remind": {"overdue": _overdue(today), "days": plan(today - timedelta(days=1), today, 14), "reminders": reminders(conn)},
+                "travel": {"trips": trips(conn), "wishes": wishes(conn)},
+                "remind": {"overdue": _overdue(today), "days": plan(today - timedelta(days=1), today, 14),
+                           "reminders": reminders(conn), "goals": goals(conn), "busy": remind_repo.busy_days(conn)},
                 "cards": {"cards": cards, "payments": payments},
                 "signals": {"days": signal_days(conn)},
                 "news": {"items": news(conn)},

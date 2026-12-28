@@ -17,7 +17,7 @@ SOURCES = {"camera", "voice", "typed", "ai", "device"}
 MAX_ID = 2**53 - 1
 MAX_TEXT = 10_000
 # These always hold something, so clearing them would store a default the owner never chose.
-ALWAYS_SET = {"status", "purpose", "remind_days"}
+ALWAYS_SET = {"status", "purpose", "remind_days", "priority", "pct"}
 _BAD = object()
 
 
@@ -57,6 +57,8 @@ def _value(field: dict, value, today: date):
             return text if re.fullmatch(f"[0-9]{{{field['digits']}}}", text) else _BAD
         if "letters" in field:
             return text.upper() if re.fullmatch(f"[A-Za-z]{{{field['letters']}}}", text) else _BAD
+        if field.get("url") and not re.fullmatch(r"https?://[^\s/]+\S*", text, re.IGNORECASE):
+            return _BAD
         return text if 1 <= len(text) <= field.get("max", 120) else _BAD
     if kind in {"integer", "number"}:
         if isinstance(value, str):
@@ -81,8 +83,9 @@ def _value(field: dict, value, today: date):
         return text if text in {option["value"] for option in field["options"]} else _BAD
     if kind == "boolean":
         return value if isinstance(value, bool) else _BAD
-    if kind == "weekdays":
-        if not isinstance(value, list) or not all(type(day) is int and 0 <= day <= 6 for day in value):
+    if kind in {"weekdays", "months"}:
+        first, last = (0, 6) if kind == "weekdays" else (1, 12)
+        if not isinstance(value, list) or not all(type(number) is int and first <= number <= last for number in value):
             return _BAD
         return sorted(set(value)) or None
     if kind == "ref":
@@ -144,6 +147,8 @@ def check_args(module: str, action: str, args, today: date) -> dict:
             bad.add("restaurant_id")
     if action == "add_reminder" and clean.get("repeat") == "weekly" and not clean.get("weekdays"):
         bad.add("weekdays")
+    if action == "add_reminder" and clean.get("repeat") == "interval" and not clean.get("every_days"):
+        bad.add("every_days")
     for first, last in (("start_date", "end_date"), ("date", "end_date"), ("arrive", "depart")):
         if clean.get(first) and clean.get(last) and clean[last] < clean[first]:
             bad.add(last)
@@ -168,7 +173,7 @@ def check_proposal(item) -> dict:
     for value in args.values():
         if not (value is None or isinstance(value, bool) or _number(value)
                 or isinstance(value, str) and len(value) <= MAX_TEXT
-                or isinstance(value, list) and len(value) <= 7 and all(type(day) is int for day in value)):
+                or isinstance(value, list) and len(value) <= 12 and all(type(day) is int for day in value)):
             raise Refused("建议里有内容太长或格式不对。", "Something in this suggestion is too long or not valid. Shorten or correct it.")
     _no_card_number(item["module"], note, *args.values())
     if (not isinstance(item["client_id"], str) or not 1 <= len(item["client_id"]) <= 200

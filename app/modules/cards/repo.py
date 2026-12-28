@@ -63,8 +63,8 @@ def overview(today: date) -> tuple[list, list]:
     return cards, payments
 
 
-def record_payment(card_id: int, due: date, paid: bool, today: date) -> bool:
-    """Apply or undo the selected cycle. A repeated request keeps the existing state."""
+def record_payment(card_id: int, due: date, paid: bool, today: date, amount: float | None = None) -> bool:
+    """Apply or undo the selected cycle. A repeated request keeps the existing state, and may add the amount."""
     if not 1 <= card_id < 2**63:
         return False
     with closing(db.get_connection()) as conn, conn:
@@ -80,8 +80,10 @@ def record_payment(card_id: int, due: date, paid: bool, today: date) -> bool:
             "SELECT due_date FROM card_payments WHERE card_id = ?", (card_id,)
         )}
         if due in dates:
+            if amount is not None:
+                conn.execute("UPDATE card_payments SET amount_hkd = ? WHERE card_id = ? AND due_date = ?", (amount, *key))
             return True
         if _status(card, dates, today).due_date != due:
             return False
-        conn.execute("INSERT INTO card_payments (card_id, due_date, paid_at) VALUES (?, ?, ?)", (*key, _utc_now()))
+        conn.execute("INSERT INTO card_payments (card_id, due_date, amount_hkd, paid_at) VALUES (?, ?, ?, ?)", (*key, amount, _utc_now()))
         return True

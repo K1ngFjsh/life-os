@@ -29,10 +29,10 @@ def _add_bottle(conn, args, old, today, reason="add"):
     before = record(conn, "cellar.bottle", same["id"]) if same else None
     if before:
         # Adding to a known wine keeps its record, so different details must not vanish without a word.
-        missing = {name: args[name] for name in ("price_hkd", "notes") if name in args and before[name] != args[name]}
+        missing = {name: args[name] for name in ("price_hkd", "drink_window", "pairing", "scores", "notes") if name in args and before[name] != args[name]}
         if any(before[name] is not None for name in missing):
-            raise Refused("这个仓位已有同一款酒，但价格或备注不同。请先修改那条记录，或只增加瓶数。",
-                          "This rack already has this wine with a different price or notes. Edit that record first, or only add bottles.")
+            raise Refused("这个仓位已有同一款酒，但价格、备注或其他说明不同。请先修改那条记录，或只增加瓶数。",
+                          "This rack already has this wine with a different price, notes or other details. Edit that record first, or only add bottles.")
         cellar.edit_bottle(before["id"], missing)
     try:
         bottle, _ = cellar.add_or_merge(args, reason)
@@ -99,11 +99,14 @@ def _add_reminder(conn, args, old, today):
         raise Refused("只有每周重复的提醒才能选星期几。", "Days of the week are only for weekly reminders.")
     if "end_date" in args and repeat == "once":
         raise Refused("一次性的提醒没有最后一天。", "A one-time reminder has no last day.")
+    if "every_days" in args and repeat != "interval":
+        raise Refused("只有「每隔几天」的提醒才能填几天一次。", "The number of days is only for reminders that repeat every few days.")
     if repeat != "once":
         _first_day(args["date"])
     end = args.get("end_date")
     return remind.create(args["title"], repeat, date.fromisoformat(args["date"]), time=args.get("time"),
-                         weekdays=args.get("weekdays"), end=end and date.fromisoformat(end), note=args.get("note")), None
+                         weekdays=args.get("weekdays"), end=end and date.fromisoformat(end), note=args.get("note"),
+                         every_days=args.get("every_days"), goal_id=args.get("goal_id")), None
 
 
 def _edit_reminder(conn, args, old, today):
@@ -116,6 +119,11 @@ def _edit_reminder(conn, args, old, today):
             raise Refused("只有每周重复的提醒才能选星期几。", "Days of the week are only for weekly reminders.")
         if days:
             changes["weekdays"] = ",".join(map(str, days))
+    if "every_days" in changes and old["repeat"] != "interval":
+        if changes.pop("every_days"):
+            raise Refused("只有「每隔几天」的提醒才能填几天一次。", "The number of days is only for reminders that repeat every few days.")
+    elif "every_days" in changes and changes["every_days"] is None:
+        raise Refused("请填写每几天一次。", "Fill in how many days apart it is.")
     if once and changes.pop("end_date", None):
         raise Refused("一次性的提醒没有最后一天。", "A one-time reminder has no last day.")
     if "date" in changes:
@@ -137,9 +145,46 @@ def _set_done(conn, args, old, today):
     day = date.fromisoformat(args["date"])
     was = conn.execute("SELECT 1 FROM remind_events WHERE item_id = ? AND occ_date = ? AND status = 'done'",
                        (args["id"], args["date"])).fetchone()
-    if not remind.set_done(args["id"], day, today, args["done"]):
+    if "hours" in args and (old["repeat"] == "once" or not args["done"]):
+        raise Refused("只有重复的提醒在完成时才能记时长。", "Hours can be written down only when a repeating reminder is done.")
+    if not remind.set_done(args["id"], day, today, args["done"], hours=args.get("hours")):
         raise Refused("这一天没有这个提醒，或者还没到日子。", "This reminder is not on that day, or the day has not come yet.")
     return args["id"], {**old, "done": old["done"] or was is not None}
+
+
+def _not_there():
+    return Refused("这一天没有这个提醒。", "This reminder is not on that day.")
+
+
+def _move_day(conn, args, old, today):
+    if args["to"] < today.isoformat() and args["to"] != args["date"]:
+        raise Refused("只能挪到今天或以后。", "Move it to today or a later day.")
+    result = remind.move(args["id"], date.fromisoformat(args["date"]), date.fromisoformat(args["to"]))
+    if result == "answered":
+        raise Refused("这一次已经完成或跳过了，不用再挪。", "This one is already done or skipped, so it cannot be moved.")
+    if not result:
+        raise _not_there()
+
+
+def _skip_day(conn, args, old, today):
+    if old["repeat"] == "once":
+        raise Refused("一次性的提醒不能跳过。可以挪到别的日子，或者删除。", "A one-time reminder cannot be skipped. Move it to another day or delete it.")
+    result = remind.skip(args["id"], date.fromisoformat(args["date"]), args["skip"])
+    if result == "answered":
+        raise Refused("这一次已经标记完成了。先改回未完成，再跳过。", "This one is marked done. Mark it not done first, then skip it.")
+    if not result:
+        raise _not_there()
+
+
+def _pause(conn, args, old, today):
+    if old["repeat"] == "once":
+        raise Refused("只有重复的提醒才能暂停。", "Only a repeating reminder can be paused.")
+    remind.pause(args["id"], args["paused"], today)
+
+
+def _set_busy(conn, args, old, today):
+    remind.set_busy(date.fromisoformat(args["date"]), args["busy"])
+    return args["date"], None
 
 
 def _add_card(conn, args, old, today):
@@ -148,9 +193,11 @@ def _add_card(conn, args, old, today):
 
 
 def _set_paid(conn, args, old, today):
+    if "amount_hkd" in args and not args["paid"]:
+        raise Refused("标记已还时才能填还款金额。", "The amount can be filled in only when the card is marked paid.")
     was = conn.execute("SELECT 1 FROM card_payments WHERE card_id = ? AND due_date = ?",
                        (args["id"], args["due_date"])).fetchone()
-    if not cards.record_payment(args["id"], date.fromisoformat(args["due_date"]), args["paid"], today):
+    if not cards.record_payment(args["id"], date.fromisoformat(args["due_date"]), args["paid"], today, args.get("amount_hkd")):
         raise Refused(f"这张卡现在待还的是 {old['due_date']} 到期的一期，请先处理那一期。",
                       f"The payment due on {old['due_date']} comes first. Mark that one.")
     return args["id"], {**old, "paid": was is not None}
@@ -198,10 +245,23 @@ HANDLERS = {
     "travel.add_stop": lambda conn, args, old, today: (travel.add_manual_stop(
         args["trip_id"], args["city"], args["country_code"], args.get("arrive"), args.get("depart")), None),
     "travel.delete_stop": lambda conn, args, old, today: travel.delete_stop(args["id"]),
+    "travel.add_wish": lambda conn, args, old, today: (travel.add_wish(args), None),
+    "travel.edit_wish": lambda conn, args, old, today: travel.edit_wish(args["id"], _changes(args)),
+    "travel.delete_wish": lambda conn, args, old, today: travel.delete_wish(args["id"]),
     "remind.add_reminder": _add_reminder,
     "remind.edit_reminder": _edit_reminder,
     "remind.set_done": _set_done,
     "remind.delete_reminder": lambda conn, args, old, today: remind.delete(args["id"]),
+    "remind.move_day": _move_day,
+    "remind.skip_day": _skip_day,
+    "remind.pause": _pause,
+    "remind.set_busy": _set_busy,
+    "remind.add_goal": lambda conn, args, old, today: (remind.add_goal(args), None),
+    "remind.edit_goal": lambda conn, args, old, today: remind.edit_goal(args["id"], _changes(args)),
+    "remind.delete_goal": lambda conn, args, old, today: remind.delete_goal(args["id"]),
+    "remind.add_topic": lambda conn, args, old, today: (remind.add_topic(args["goal_id"], args["name"], args.get("pct", 0)), None),
+    "remind.edit_topic": lambda conn, args, old, today: remind.edit_topic(args["id"], _changes(args)),
+    "remind.delete_topic": lambda conn, args, old, today: remind.delete_topic(args["id"]),
     "cards.add_card": _add_card,
     "cards.edit_card": lambda conn, args, old, today: cards.edit_card(args["id"], _changes(args)),
     "cards.set_paid": _set_paid,
