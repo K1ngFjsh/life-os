@@ -7,7 +7,7 @@ import os
 import secrets
 import sys
 import tempfile
-from contextlib import closing
+from contextlib import closing, contextmanager
 from getpass import getpass
 from pathlib import Path
 from typing import NamedTuple
@@ -216,15 +216,30 @@ def renew(directory: str | Path, secret: str, password: str | None) -> str:
     """Change the password (opened by the old one or the recovery key), or only the recovery key (opened by the password).
 
     Both encrypt the database again with a new key and a new recovery key, so that old secrets open old backups only.
-    LIFE-OS has to be stopped.
+    LIFE-OS has to be stopped, and this refuses to begin while it runs.
     """
+    with _alone(directory):
+        return _renew(directory, secret, password)
+
+
+@contextmanager
+def _alone(directory: str | Path):
+    database = _source_database(local_path(directory), False)
+    if not (database.parent / vault.KEY_FILE).exists():
+        raise InstanceError("这份数据还没有加密。请先备份，再恢复到新目录。")
+    try:
+        with vault.hold(database.parent):
+            yield
+    except vault.VaultError as error:
+        raise InstanceError(str(error)) from error
+
+
+def _renew(directory: str | Path, secret: str, password: str | None) -> str:
     if not ENCRYPTS:
         raise InstanceError("缺少加密用的组件 sqlcipher3。请用 uv run --locked 运行这条命令。")
     if password is not None and not 12 <= len(password) <= 1024:
         raise InstanceError("密码要有 12 至 1024 个字符。")
     database = _source_database(local_path(directory), False)
-    if not (database.parent / vault.KEY_FILE).exists():
-        raise InstanceError("这份数据还没有加密。请先备份，再恢复到新目录。")
     try:
         key, keys = _data_key(database, secret, ("password",) if password is None else ("password", "recovery"), "")
         if keys["format"] != FORMAT:
@@ -255,6 +270,11 @@ def _owner_name(folder: Path, secret: str) -> str:
         return conn.execute("SELECT username FROM instance_owner WHERE id=1").fetchone()[0]
 
 
+def _show(folder: Path, recovery: str) -> None:
+    print(f"恢复钥匙：{recovery}\n忘记密码时只有它能打开数据。请抄下来，不要放在这台电脑的文件里。它不会再显示。", flush=True)
+    vault.confirm(folder, recovery)
+
+
 def main() -> None:
     protect_memory()
     parser = argparse.ArgumentParser(description="备份或恢复已认领的 LIFE-OS 私人实例，或更换打开它的密码和恢复钥匙。")
@@ -275,14 +295,15 @@ def main() -> None:
                 print("原来的目录和更早的备份没有加密，也没有改动。确认新的一份没有问题之后，请自己删除它们。")
         else:
             changing = args.operation == "new-password"
-            secret = _secret_from_keyboard("恢复钥匙或旧密码：" if changing else "密码：")
-            password = _new_password() if changing else None
-            recovery, folder = renew(args.source, secret, password), local_path(args.source) / "instance"
-            print(f"已换好。用户名是「{_owner_name(folder, password or secret)}」。以前的密码和恢复钥匙只能打开以前的备份。\n"
-                  "如果 LIFE-OS 还在运行，请现在重新启动它。")
+            with _alone(args.source):  # From before the questions until the new recovery key has been shown.
+                secret = _secret_from_keyboard("恢复钥匙或旧密码：" if changing else "密码：")
+                password = _new_password() if changing else None
+                recovery, folder = _renew(args.source, secret, password), local_path(args.source) / "instance"
+                print(f"已换好。用户名是「{_owner_name(folder, password or secret)}」。以前的密码和恢复钥匙只能打开以前的备份。")
+                _show(folder, recovery)
+                return
         if recovery:
-            print(f"恢复钥匙：{recovery}\n忘记密码时只有它能打开数据。请抄下来，不要放在这台电脑的文件里。它不会再显示。", flush=True)
-            vault.confirm(folder)
+            _show(folder, recovery)
     except (InstanceError, vault.VaultError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")
 

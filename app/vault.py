@@ -11,25 +11,51 @@ import json
 import os
 import secrets
 from base64 import b32encode, b64decode, b64encode
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
-from threading import Lock
+from threading import Lock, RLock
 
 from app import db
 from app.engine import sqlite3
 
 KEY_FILE = "keys.json"
 NEW_KEY_FILE = "keys.json.new"      # left behind only by a crash while saving
+LOCK_FILE = "in-use.lock"
 VERSION = 1
 COST = {"n": 2 ** 17, "r": 8, "p": 1}  # scrypt: 128 MB and a fraction of a second for every guess
 
 DAMAGED = "钥匙文件 keys.json 缺失、已损坏，或来自更新的版本。没有它，数据库打不开。请用备份恢复。"
 APART = "数据库和钥匙文件 keys.json 不是同一份。请用备份恢复。"
+RUNNING = "LIFE-OS 正在使用这份数据。请先停止它，再试一次。"
+CHANGED = "钥匙文件刚刚被改动过。请再试一次。"
 _one_at_a_time = Lock()
+changing = RLock()  # Held from reading the key file to writing it back, so that no older box replaces a newer one.
 
 
 class VaultError(ValueError):
     """The key file is missing or damaged."""
+
+
+@contextmanager
+def hold(folder: Path):
+    """Keep every other process that changes keys out of this instance: one server, or one command, at a time.
+
+    `changing` only works inside one process. The system releases this lock when the process ends, however it ends.
+    """
+    fd = os.open(folder / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (BlockingIOError, PermissionError) as error:
+            raise VaultError(RUNNING) from error
+        yield
+    finally:
+        os.close(fd)
 
 
 def _stretch(secret: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -65,7 +91,7 @@ def open_box(boxes: dict, slot: str, secret: str) -> bytes | None:
 
 def _box_fits(box: dict) -> bool:
     # The numbers come from a file, so they may not ask for endless memory or for next to no work.
-    return ((box["n"], box["r"], box["p"]) == tuple(COST.values())
+    return (all(type(box[name]) is int and box[name] == value for name, value in COST.items())
             and [len(b64decode(box[part], validate=True)) for part in ("salt", "nonce", "box")] == [16, 12, 48])
 
 
@@ -119,8 +145,22 @@ def owner_boxes(data_key: bytes, password: str, recovery: str) -> dict:
     return {"password": lock(data_key, "password", password), "recovery": lock(data_key, "recovery", recovery)}
 
 
-def confirm(folder: Path) -> None:
-    write(folder, {**read(folder), "confirmed": True})
+def update(folder: Path, old: dict, new: dict) -> None:
+    """Write only when the file still says what the change was worked out from."""
+    if read(folder) != old:
+        raise VaultError(CHANGED)
+    write(folder, new)
+
+
+def confirm(folder: Path, recovery: str) -> bool:
+    """The owner wrote this recovery key down. False when it does not open the box, because a newer one replaced it."""
+    with changing:
+        keys = read(folder)
+        if open_box(keys["boxes"], "recovery", recovery) is None:
+            return False
+        if not keys["confirmed"]:
+            update(folder, keys, {**keys, "confirmed": True})
+        return True
 
 
 def find(database: Path, secret: str, slots: tuple[str, ...], *, mode: str = "") -> tuple[bytes, dict] | None:
@@ -147,7 +187,9 @@ def opens(database: Path, key: bytes, *, mode: str = "") -> bool:
         try:
             conn.execute("SELECT count(*) FROM sqlite_schema").fetchone()
             return True
-        except sqlite3.OperationalError:
+        except sqlite3.OperationalError as error:
+            if "readonly" in str(error):  # A stopped change has to be undone first, and only a sign-in may write.
+                raise VaultError("上次更换钥匙停在一半。请先启动 LIFE-OS，用密码登录一次，再试。") from error
             raise
         except sqlite3.DatabaseError as error:
             if "not a database" in str(error):
@@ -161,14 +203,18 @@ def change_key(database: Path, key: bytes, keys: dict, new_key: bytes, boxes: di
     The new boxes are written beside the old ones first, and take their place last. SQLite changes the file as one
     transaction, so after a crash it is under the old key or the new one, and `find` sees which.
     """
+    failure = None
     with closing(db.connect(database, key=key)) as conn:
         # Fails here, before anything has changed, when another program is using the database.
         if conn.execute("PRAGMA journal_mode = DELETE").fetchone()[0] != "delete":
-            raise VaultError("数据库正在使用。请先停止 LIFE-OS。")
+            raise VaultError(RUNNING)
         write(database.parent, {**keys, "next": boxes})
-        conn.execute(f"PRAGMA rekey = \"x'{new_key.hex()}'\"")
-    if not opens(database, new_key):
-        raise VaultError("没能换成新的钥匙。原来的密码仍然有效，请再试一次。")
+        try:
+            conn.execute(f"PRAGMA rekey = \"x'{new_key.hex()}'\"")
+        except sqlite3.Error as error:
+            failure = error
+    if not opens(database, new_key):  # The database decides, whatever the command answered.
+        raise VaultError("没能换成新的钥匙，数据没有改动，原来的密码仍然有效。请检查硬盘空间，再试一次。") from failure
 
 
 def recovery_key() -> str:

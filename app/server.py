@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from app import vault
 from app.engine import protect_memory
 from app.instance import InstanceError, open_instance
 
@@ -29,7 +30,9 @@ def main(argv: list[str] | None = None, *, bind_host: str = "127.0.0.1") -> int:
         try:
             instance = open_instance(directory, "demo" if args.command == "demo" else "private",
                                      port=args.port, public_origin=getattr(args, "public_origin", None))
-        except (OSError, InstanceError) as error:
+            if instance.mode == "private":  # Before anything reads the keys, and until the server has ended.
+                stack.enter_context(vault.hold(instance.database.parent))
+        except (OSError, InstanceError, vault.VaultError) as error:
             print(f"Cannot open instance: {error}", file=sys.stderr)
             return 2
         from app.accounts import owner_exists

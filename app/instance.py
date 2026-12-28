@@ -155,7 +155,8 @@ def _join_cities(conn: sqlite3.Connection) -> None:
 
 
 def _check_storage(storage: Path) -> None:
-    allowed = {SQLITE_FILE, CLAIM_FILE, vault.KEY_FILE, vault.NEW_KEY_FILE, SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
+    allowed = {SQLITE_FILE, CLAIM_FILE, vault.KEY_FILE, vault.NEW_KEY_FILE, vault.LOCK_FILE,
+               SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
     if storage.is_symlink() or storage.is_junction() or not storage.is_dir():
         raise InstanceError("The instance storage directory is invalid.")
     for path in storage.iterdir():

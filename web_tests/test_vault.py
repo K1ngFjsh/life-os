@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -230,6 +231,58 @@ class VaultTests(unittest.TestCase):
         self.restart()
         self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
 
+    def test_keys_cannot_change_while_the_server_runs(self):
+        self.own()
+        before = vault.read(self.instance.database.parent)
+        command = [sys.executable, "-B", "-m", "app.server", "serve", "--port", "18437", "--data-dir", str(self.path)]
+        checkout = Path(__file__).resolve().parents[1]
+        server = subprocess.Popen(command, stdout=subprocess.PIPE, cwd=checkout)
+        try:
+            self.assertIn(b"LIFE-OS private", server.stdout.readline())
+            with self.assertRaisesRegex(InstanceError, "请先停止"):
+                backup.renew(self.path, PASSWORD, "another-long-password")
+            second = subprocess.run(command, capture_output=True, cwd=checkout, timeout=30)
+            self.assertEqual(second.returncode, 2)
+            backup.save(self.path, self.root / "while-running", PASSWORD)  # A backup only reads the keys.
+            self.assertEqual(vault.read(self.instance.database.parent), before)
+        finally:
+            server.kill()
+            server.communicate()
+        backup.renew(self.path, PASSWORD, "another-long-password")  # The lock ends with the process, even after a kill.
+        with vault.hold(self.instance.database.parent), self.assertRaisesRegex(InstanceError, "请先停止"):
+            backup.renew(self.path, "another-long-password", None)
+
+    def test_sign_ins_at_the_same_moment_leave_one_recovery_key_that_works(self):
+        self.quick()
+        self.own()
+        self.restart()
+
+        def sign_in(_):
+            self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
+            return accounts.new_recovery(self.instance, PASSWORD)
+
+        with ThreadPoolExecutor(8) as pool:
+            shown = list(pool.map(sign_in, range(24)))
+        folder = self.instance.database.parent
+        self.assertEqual(sum(vault.open_box(vault.read(folder)["boxes"], "recovery", key) is not None for key in shown), 1)
+        with ThreadPoolExecutor(8) as pool:
+            self.assertEqual(sum(pool.map(lambda key: vault.confirm(folder, key), shown)), 1)
+        keys = vault.read(folder)
+        with self.assertRaisesRegex(vault.VaultError, "刚刚被改动过"):
+            vault.update(folder, {**keys, "confirmed": False}, keys)
+
+    def test_a_stopped_change_or_a_full_disk_says_what_to_do(self):
+        self.quick()
+        self.own()
+        self.restart()
+        key, keys = vault.find(self.instance.database, PASSWORD, ("password",))
+        with patch.object(vault, "opens", return_value=False), self.assertRaisesRegex(vault.VaultError, "硬盘空间"):
+            vault.change_key(self.instance.database, key, keys, bytes(32), keys["boxes"])
+        with patch.object(db, "connect") as connect, self.assertRaisesRegex(vault.VaultError, "用密码登录一次"):
+            connect.return_value.execute.side_effect = plain_sqlite.OperationalError("attempt to write a readonly database")
+            with patch.object(vault, "sqlite3", plain_sqlite):
+                vault.opens(self.instance.database, key, mode="ro")
+
     def test_an_unconfirmed_recovery_key_is_replaced_at_the_next_sign_in(self):
         lost = self.own()
         self.restart()
@@ -246,19 +299,21 @@ class VaultTests(unittest.TestCase):
         self.assertIsNone(vault.open_box(keys["boxes"], "recovery", lost))
         self.assertIsNotNone(vault.open_box(keys["boxes"], "recovery", shown))
         token = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
-        self.assertEqual(web.post("/recovery-saved", data={"csrf": token}, follow_redirects=False).status_code, 303)
+        self.assertEqual(web.post("/recovery-saved", data={"csrf": token, "recovery": lost}, follow_redirects=False).status_code, 409)
+        self.assertFalse(vault.read(self.instance.database.parent)["confirmed"])  # a page from before must not vouch for the new key
+        self.assertEqual(web.post("/recovery-saved", data={"csrf": token, "recovery": shown}, follow_redirects=False).status_code, 303)
         web.cookies.clear()
         self.assertEqual(sign_in().status_code, 303)
         self.assertEqual(vault.read(self.instance.database.parent)["boxes"], keys["boxes"])
 
     def test_damaged_missing_or_swapped_key_files_are_refused(self):
-        self.own()
+        recovery = self.own()
         path = self.instance.database.parent / vault.KEY_FILE
         good = path.read_text(encoding="utf-8")
         keys = json.loads(good)
         weak = {**keys, "boxes": {"password": {**keys["boxes"]["password"], "n": 2}}}
         odd = [{**keys, "boxes": {**keys["boxes"], "recovery": {**keys["boxes"]["recovery"], part: value}}}
-               for part, value in (("salt", 5), ("box", "%%"), ("nonce", ""), ("n", "131072"))]
+               for part, value in (("salt", 5), ("box", "%%"), ("nonce", ""), ("n", "131072"), ("r", 8.0))]
         for content in ("", "[]", "{", good[:-40], *map(json.dumps, (weak, {**keys, "boxes": {}}, {**keys, "boxes": {"password": keys["boxes"]["password"]}}, *odd))):
             with self.subTest(content=content[:20]):
                 path.write_text(content, encoding="utf-8")
@@ -271,7 +326,7 @@ class VaultTests(unittest.TestCase):
         path.write_text(good, encoding="utf-8")
         path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
         path.with_name(vault.NEW_KEY_FILE).chmod(0o666)
-        vault.confirm(path.parent)
+        vault.confirm(path.parent, recovery)
         self.assertEqual(path.stat().st_mode & 0o077, 0)
         path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
         self.assertTrue(accounts.check_password(open_instance(self.path, "private"), "owner", PASSWORD))

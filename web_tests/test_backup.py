@@ -34,8 +34,9 @@ class BackupTests(unittest.TestCase):
 
     def claim(self):
         key = self.instance.claim_file.read_text(encoding="ascii").strip()
-        self.assertTrue(accounts.claim_owner(self.instance, key, "fictional-owner", self.password))
-        accounts.confirm_recovery(self.instance)
+        recovery = accounts.claim_owner(self.instance, key, "fictional-owner", self.password)
+        self.assertTrue(recovery)
+        vault.confirm(self.instance.database.parent, recovery)
 
     def login(self, client, instance):
         response = client.get("/login")

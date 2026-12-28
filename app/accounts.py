@@ -9,7 +9,6 @@ import time
 import traceback
 from contextlib import closing
 from pathlib import Path
-from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.concurrency import run_in_threadpool
@@ -29,7 +28,6 @@ KEYED_PATHS = {"/mcp": "reader", "/api/inbox/": "writer"}
 APP_PATH = "/api/app/"
 SESSION_SECONDS = 14 * 24 * 3600
 MAX_FORM_BYTES = 512 * 1024
-_claiming = Lock()
 
 
 def _digest(token: str) -> str:
@@ -51,7 +49,7 @@ def claim_owner(instance: Instance, claim: str, username: str, password: str) ->
     if (instance.mode != "private" or not claim or len(claim) > 128
             or not 1 <= len(username) <= 80 or not 12 <= len(password) <= 1024):
         return None
-    with _claiming:
+    with vault.changing:
         return _claim(instance, claim, username, password)
 
 
@@ -102,28 +100,33 @@ def _unclaimed(conn, claim: str) -> bool:
 
 def new_recovery(instance: Instance, password: str) -> str | None:
     """Called at a sign-in on the web. A recovery key that nobody confirmed may never have been seen, so make another."""
-    keys = vault.read(instance.database.parent)
-    if keys["confirmed"]:
-        return None
-    recovery = vault.recovery_key()
-    data_key = vault.open_box(keys["boxes"], "password", password)
-    if data_key is None:
-        return None
-    vault.write(instance.database.parent, {**keys, "boxes": {**keys["boxes"], "recovery": vault.lock(data_key, "recovery", recovery)}})
-    return recovery
-
-
-def confirm_recovery(instance: Instance) -> None:
-    vault.confirm(instance.database.parent)
+    folder = instance.database.parent
+    with vault.changing:
+        keys = vault.read(folder)
+        if keys["confirmed"]:
+            return None
+        data_key = vault.open_box(keys["boxes"], "password", password)
+        if data_key is None:
+            return None
+        recovery = vault.recovery_key()
+        vault.update(folder, keys, {**keys, "boxes": {**keys["boxes"], "recovery": vault.lock(data_key, "recovery", recovery)}})
+        return recovery
 
 
 def check_password(instance: Instance, username: str, password: str) -> bool:
     """Check the owner's sign-in. The first one after a start also opens the encrypted database."""
     if not 1 <= len(username) <= 80 or not 1 <= len(password) <= 1024:
         return False
-    if not db.is_locked(instance.database):
-        with closing(db.connect(instance.database)) as conn:
-            return is_owner(conn, username, password)
+    if db.is_locked(instance.database):
+        with vault.changing:
+            if db.is_locked(instance.database):  # Another sign-in may have opened it in the meantime.
+                return _unlock(instance, username, password)
+    with closing(db.connect(instance.database)) as conn:
+        return is_owner(conn, username, password)
+
+
+def _unlock(instance: Instance, username: str, password: str) -> bool:
+    before = vault.read(instance.database.parent)
     found = vault.find(instance.database, password, ("password",))
     if found is None:
         return False
@@ -135,8 +138,8 @@ def check_password(instance: Instance, username: str, password: str) -> bool:
         if not is_owner(conn, None, password):
             # A change of password stopped before its last step. The box that just opened is the newer truth.
             set_password(conn, password)
-    if keys != vault.read(instance.database.parent):
-        vault.write(instance.database.parent, keys)
+    if keys != before:
+        vault.update(instance.database.parent, before, keys)
     db.set_key(instance.database, data_key)
     return True
 

@@ -35,6 +35,10 @@ class AccountsTests(unittest.TestCase):
         self.assertIsNotNone(field)
         return field.group(1)
 
+    @staticmethod
+    def shown(response):
+        return re.search(r'class="recovery-key">([^<]+)<', response.text).group(1)
+
     def setup_account(self, client, instance):
         fields = {"csrf": self.csrf(client, "/setup"), "username": "Fictional Owner",
                   "password": self.password, "claim": instance.claim_file.read_text(encoding="ascii").strip()}
@@ -42,7 +46,7 @@ class AccountsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertRegex(response.text, r'class="recovery-key">([A-Z2-7]{4}-){7}[A-Z2-7]{4}<')
         token = re.search(r'name="csrf" value="([a-f0-9]{64})"', response.text).group(1)
-        saved = client.post("/recovery-saved", data={"csrf": token}, headers={"Origin": instance.url}, follow_redirects=False)
+        saved = client.post("/recovery-saved", data={"csrf": token, "recovery": self.shown(response)}, headers={"Origin": instance.url}, follow_redirects=False)
         self.assertEqual(saved.headers["location"], "/")
         return response
 

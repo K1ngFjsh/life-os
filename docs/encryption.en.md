@@ -16,11 +16,11 @@ uv run --locked python -m app.backup new-password ../life-os-private
 uv run --locked python -m app.backup new-recovery-key ../life-os-private
 ```
 
-Both commands encrypt the whole database again with a new key and show a new recovery key and your user name. `new-password` also signs every browser and phone out. A large database takes a while and needs free space of about its own size. If the power fails halfway, one of the two passwords still opens it: try the new one, then the old one.
+Both commands refuse to start while LIFE-OS runs on the same data, and LIFE-OS does not start while they run. They encrypt the whole database again with a new key and show a new recovery key and your user name. `new-password` also signs every browser and phone out. A large database takes a while and needs free space of about its own size. If the power fails halfway, one of the two passwords still opens it: try the new one, then the old one.
 
 Earlier backups do not change. They still open with the password and recovery key of their time, but nothing from them opens the present database. If an old password or recovery key may have leaked, delete the old backups as well.
 
-If `keys.json` is lost or damaged, use a backup. If you have not run either command since that backup, you can also save the newer data: put the `keys.json` of the backup beside the present database, run `app.backup save` and restore that copy. Signing in directly with a `keys.json` from a backup is refused.
+If `keys.json` is lost or damaged, use a backup. If you have not run either command since that backup, you can also save the newer data: stop LIFE-OS, put the `keys.json` of the backup beside the present database, run `app.backup save` and restore that copy. Signing in directly with a `keys.json` from a backup is refused.
 
 Data from before encryption is not changed. After the upgrade, the old directory and older backups are still readable by anyone. Delete them yourself once you have checked the new copy.
 

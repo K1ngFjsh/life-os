@@ -2,7 +2,7 @@
 from collections import deque
 from time import monotonic
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Form, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse, Response
 
@@ -109,10 +109,12 @@ async def login_submit(request: Request):
 
 
 @router.post("/recovery-saved")
-def recovery_saved(request: Request):
+def recovery_saved(request: Request, recovery: str = Form("", max_length=128)):
     instance = request.app.state.instance
-    if instance.mode == "private":
-        accounts.confirm_recovery(instance)
+    if instance.mode == "private" and not vault.confirm(instance.database.parent, recovery):
+        response = render(request, "setup.html", replaced=True)
+        response.status_code = 409
+        return response
     return RedirectResponse("/", 303)
 
 

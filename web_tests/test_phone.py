@@ -19,7 +19,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import old_format
-from app import accounts, backup, db, instance as instances
+from app import accounts, backup, db, instance as instances, vault
 from app.engine import sqlite3
 from app.instance import InstanceError, open_instance
 from app.main import create_app
@@ -45,8 +45,8 @@ def day(offset: int) -> str:
 
 def private(path: Path, **options):
     instance = open_instance(path, "private", **options)
-    accounts.claim_owner(instance, instance.claim_file.read_text(encoding="ascii").strip(), "owner", PASSWORD)
-    accounts.confirm_recovery(instance)
+    recovery = accounts.claim_owner(instance, instance.claim_file.read_text(encoding="ascii").strip(), "owner", PASSWORD)
+    vault.confirm(instance.database.parent, recovery)
     return instance
 
 
