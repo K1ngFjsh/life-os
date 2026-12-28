@@ -150,3 +150,35 @@ def add_manual_stop(trip_id: int, city: str, country_code: str,
             city_id = conn.execute("INSERT INTO cities (name_zh, name_en, country_iso2) VALUES (?, ?, ?)",
                                    (wanted["name_zh"], wanted["name_en"], country_code)).lastrowid
         return _append_stop(conn, trip_id, city_id, arrive, depart)
+
+
+def parse_months(text: str | None) -> list[int]:
+    """Read '11,12,1' as it was written, without anything that is no month."""
+    parts = (part.strip() for part in (text or "").replace("，", ",").split(","))
+    return [int(part) for part in parts if part.isdecimal() and 1 <= int(part) <= 12]
+
+
+def _wish_columns(values: dict) -> dict:
+    if "best_months" in values:
+        values = {**values, "best_months": ",".join(map(str, values["best_months"] or [])) or None}
+    if "priority" in values:
+        values = {**values, "priority": int(values["priority"])}
+    return values
+
+
+def add_wish(data: dict) -> int:
+    """Add a place or experience to the wish list (心愿清单)."""
+    values = {**_wish_columns(data), "created_at": utc_now()}
+    with closing(db.get_connection()) as conn, conn:
+        return conn.execute(f"INSERT INTO bucket_list ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                            tuple(values.values())).lastrowid
+
+
+def edit_wish(wish_id: int, changes: dict) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "bucket_list", wish_id, _wish_columns(changes))
+
+
+def delete_wish(wish_id: int) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM bucket_list WHERE id = ?", (wish_id,))

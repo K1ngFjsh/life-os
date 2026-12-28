@@ -119,6 +119,42 @@
        "max": 100000000
       },
       {
+       "key": "drink_window",
+       "type": "text",
+       "label": {
+        "en": "Best to drink",
+        "zh": "适饮期"
+       },
+       "max": 60,
+       "suggest": [
+        {
+         "en": "Drink now",
+         "zh": "现在就喝"
+        }
+       ],
+       "since": 2
+      },
+      {
+       "key": "pairing",
+       "type": "text",
+       "label": {
+        "en": "Goes with",
+        "zh": "配餐"
+       },
+       "max": 300,
+       "since": 2
+      },
+      {
+       "key": "scores",
+       "type": "text",
+       "label": {
+        "en": "Scores",
+        "zh": "评分"
+       },
+       "max": 200,
+       "since": 2
+      },
+      {
        "key": "notes",
        "type": "longtext",
        "label": {
@@ -268,6 +304,42 @@
        },
        "min": 0,
        "max": 100000000
+      },
+      {
+       "key": "drink_window",
+       "type": "text",
+       "label": {
+        "en": "Best to drink",
+        "zh": "适饮期"
+       },
+       "max": 60,
+       "suggest": [
+        {
+         "en": "Drink now",
+         "zh": "现在就喝"
+        }
+       ],
+       "since": 2
+      },
+      {
+       "key": "pairing",
+       "type": "text",
+       "label": {
+        "en": "Goes with",
+        "zh": "配餐"
+       },
+       "max": 300,
+       "since": 2
+      },
+      {
+       "key": "scores",
+       "type": "text",
+       "label": {
+        "en": "Scores",
+        "zh": "评分"
+       },
+       "max": 200,
+       "since": 2
       },
       {
        "key": "notes",
@@ -476,6 +548,61 @@
        "max": 2000
       },
       {
+       "key": "price_band",
+       "type": "text",
+       "label": {
+        "en": "Price level",
+        "zh": "价位"
+       },
+       "max": 40,
+       "suggest": [
+        {
+         "en": "$",
+         "zh": "$"
+        },
+        {
+         "en": "$$",
+         "zh": "$$"
+        },
+        {
+         "en": "$$$",
+         "zh": "$$$"
+        }
+       ],
+       "since": 2
+      },
+      {
+       "key": "booking_platform",
+       "type": "text",
+       "label": {
+        "en": "Book through",
+        "zh": "预约方式"
+       },
+       "max": 120,
+       "since": 2
+      },
+      {
+       "key": "booking_url",
+       "type": "text",
+       "label": {
+        "en": "Booking link",
+        "zh": "预约链接"
+       },
+       "max": 500,
+       "url": true,
+       "since": 2
+      },
+      {
+       "key": "booking_lead_note",
+       "type": "text",
+       "label": {
+        "en": "How early to book",
+        "zh": "要提前多久订"
+       },
+       "max": 200,
+       "since": 2
+      },
+      {
        "key": "status",
        "type": "enum",
        "label": {
@@ -561,6 +688,61 @@
         "zh": "备注"
        },
        "max": 2000
+      },
+      {
+       "key": "price_band",
+       "type": "text",
+       "label": {
+        "en": "Price level",
+        "zh": "价位"
+       },
+       "max": 40,
+       "suggest": [
+        {
+         "en": "$",
+         "zh": "$"
+        },
+        {
+         "en": "$$",
+         "zh": "$$"
+        },
+        {
+         "en": "$$$",
+         "zh": "$$$"
+        }
+       ],
+       "since": 2
+      },
+      {
+       "key": "booking_platform",
+       "type": "text",
+       "label": {
+        "en": "Book through",
+        "zh": "预约方式"
+       },
+       "max": 120,
+       "since": 2
+      },
+      {
+       "key": "booking_url",
+       "type": "text",
+       "label": {
+        "en": "Booking link",
+        "zh": "预约链接"
+       },
+       "max": 500,
+       "url": true,
+       "since": 2
+      },
+      {
+       "key": "booking_lead_note",
+       "type": "text",
+       "label": {
+        "en": "How early to book",
+        "zh": "要提前多久订"
+       },
+       "max": 200,
+       "since": 2
       },
       {
        "key": "status",
@@ -691,6 +873,59 @@
        "max": 1000
       },
       {
+       "key": "pax",
+       "type": "integer",
+       "label": {
+        "en": "People",
+        "zh": "人数"
+       },
+       "min": 1,
+       "max": 1000,
+       "since": 2
+      },
+      {
+       "key": "occasion",
+       "type": "text",
+       "label": {
+        "en": "Occasion",
+        "zh": "场合"
+       },
+       "max": 120,
+       "since": 2
+      },
+      {
+       "key": "revisit",
+       "type": "enum",
+       "label": {
+        "en": "Go again?",
+        "zh": "还想再去吗"
+       },
+       "options": [
+        {
+         "value": "yes",
+         "label": {
+          "en": "Yes",
+          "zh": "想"
+         }
+        },
+        {
+         "value": "maybe",
+         "label": {
+          "en": "Maybe",
+          "zh": "看情况"
+         }
+        },
+        {
+         "value": "no",
+         "label": {
+          "en": "No",
+          "zh": "不想"
+         }
+        }
+       ],
+       "since": 2
+      },
+      {
        "key": "spend_amount",
        "type": "number",
        "label": {
@@ -785,6 +1020,59 @@
         "zh": "菜"
        },
        "max": 1000
+      },
+      {
+       "key": "pax",
+       "type": "integer",
+       "label": {
+        "en": "People",
+        "zh": "人数"
+       },
+       "min": 1,
+       "max": 1000,
+       "since": 2
+      },
+      {
+       "key": "occasion",
+       "type": "text",
+       "label": {
+        "en": "Occasion",
+        "zh": "场合"
+       },
+       "max": 120,
+       "since": 2
+      },
+      {
+       "key": "revisit",
+       "type": "enum",
+       "label": {
+        "en": "Go again?",
+        "zh": "还想再去吗"
+       },
+       "options": [
+        {
+         "value": "yes",
+         "label": {
+          "en": "Yes",
+          "zh": "想"
+         }
+        },
+        {
+         "value": "maybe",
+         "label": {
+          "en": "Maybe",
+          "zh": "看情况"
+         }
+        },
+        {
+         "value": "no",
+         "label": {
+          "en": "No",
+          "zh": "不想"
+         }
+        }
+       ],
+       "since": 2
       },
       {
        "key": "spend_amount",
@@ -1137,6 +1425,246 @@
        "required": true
       }
      ]
+    },
+    {
+     "id": "add_wish",
+     "kind": "add",
+     "label": {
+      "en": "Add to wish list",
+      "zh": "加进心愿清单"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Place or experience",
+        "zh": "想去的地方或想做的事"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "kind",
+       "type": "enum",
+       "label": {
+        "en": "Kind",
+        "zh": "类别"
+       },
+       "options": [
+        {
+         "value": "country",
+         "label": {
+          "en": "Country",
+          "zh": "国家"
+         }
+        },
+        {
+         "value": "city",
+         "label": {
+          "en": "City",
+          "zh": "城市"
+         }
+        },
+        {
+         "value": "experience",
+         "label": {
+          "en": "Experience",
+          "zh": "体验"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "best_months",
+       "type": "months",
+       "label": {
+        "en": "Best months",
+        "zh": "最佳月份"
+       }
+      },
+      {
+       "key": "priority",
+       "type": "enum",
+       "label": {
+        "en": "How much",
+        "zh": "有多想去"
+       },
+       "options": [
+        {
+         "value": "1",
+         "label": {
+          "en": "Most wanted",
+          "zh": "最想"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "Want to",
+          "zh": "想去"
+         }
+        },
+        {
+         "value": "3",
+         "label": {
+          "en": "Some day",
+          "zh": "有机会再说"
+         }
+        }
+       ]
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_wish",
+     "kind": "edit",
+     "label": {
+      "en": "Edit wish",
+      "zh": "修改心愿"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "travel.wish",
+       "required": true
+      },
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Place or experience",
+        "zh": "想去的地方或想做的事"
+       },
+       "max": 160
+      },
+      {
+       "key": "kind",
+       "type": "enum",
+       "label": {
+        "en": "Kind",
+        "zh": "类别"
+       },
+       "options": [
+        {
+         "value": "country",
+         "label": {
+          "en": "Country",
+          "zh": "国家"
+         }
+        },
+        {
+         "value": "city",
+         "label": {
+          "en": "City",
+          "zh": "城市"
+         }
+        },
+        {
+         "value": "experience",
+         "label": {
+          "en": "Experience",
+          "zh": "体验"
+         }
+        }
+       ]
+      },
+      {
+       "key": "best_months",
+       "type": "months",
+       "label": {
+        "en": "Best months",
+        "zh": "最佳月份"
+       }
+      },
+      {
+       "key": "priority",
+       "type": "enum",
+       "label": {
+        "en": "How much",
+        "zh": "有多想去"
+       },
+       "options": [
+        {
+         "value": "1",
+         "label": {
+          "en": "Most wanted",
+          "zh": "最想"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "Want to",
+          "zh": "想去"
+         }
+        },
+        {
+         "value": "3",
+         "label": {
+          "en": "Some day",
+          "zh": "有机会再说"
+         }
+        }
+       ]
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      },
+      {
+       "key": "done_trip_id",
+       "type": "ref",
+       "label": {
+        "en": "Done on this trip",
+        "zh": "在哪段行程实现了"
+       },
+       "ref": "travel.trip"
+      }
+     ]
+    },
+    {
+     "id": "delete_wish",
+     "kind": "delete",
+     "label": {
+      "en": "Delete wish",
+      "zh": "删除心愿"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "travel.wish",
+       "required": true
+      }
+     ]
     }
    ]
   },
@@ -1193,6 +1721,14 @@
           "en": "Every week",
           "zh": "每周"
          }
+        },
+        {
+         "value": "interval",
+         "label": {
+          "en": "Every few days",
+          "zh": "每隔几天"
+         },
+         "since": 2
         }
        ],
        "required": true
@@ -1223,12 +1759,33 @@
        }
       },
       {
+       "key": "every_days",
+       "type": "integer",
+       "label": {
+        "en": "Every how many days",
+        "zh": "每几天一次"
+       },
+       "min": 2,
+       "max": 366,
+       "since": 2
+      },
+      {
        "key": "end_date",
        "type": "date",
        "label": {
         "en": "Last day",
         "zh": "最后一天"
        }
+      },
+      {
+       "key": "goal_id",
+       "type": "ref",
+       "label": {
+        "en": "For which countdown",
+        "zh": "属于哪个倒计时"
+       },
+       "ref": "remind.goal",
+       "since": 2
       },
       {
        "key": "note",
@@ -1293,12 +1850,33 @@
        }
       },
       {
+       "key": "every_days",
+       "type": "integer",
+       "label": {
+        "en": "Every how many days",
+        "zh": "每几天一次"
+       },
+       "min": 2,
+       "max": 366,
+       "since": 2
+      },
+      {
        "key": "end_date",
        "type": "date",
        "label": {
         "en": "Last day",
         "zh": "最后一天"
        }
+      },
+      {
+       "key": "goal_id",
+       "type": "ref",
+       "label": {
+        "en": "For which countdown",
+        "zh": "属于哪个倒计时"
+       },
+       "ref": "remind.goal",
+       "since": 2
       },
       {
        "key": "note",
@@ -1346,6 +1924,17 @@
         "zh": "已完成"
        },
        "required": true
+      },
+      {
+       "key": "hours",
+       "type": "number",
+       "label": {
+        "en": "Hours spent",
+        "zh": "花了几小时"
+       },
+       "min": 0,
+       "max": 24,
+       "since": 2
       }
      ]
     },
@@ -1365,6 +1954,371 @@
         "zh": "记录"
        },
        "ref": "remind.reminder",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "move_day",
+     "kind": "mark",
+     "label": {
+      "en": "Move to another day",
+      "zh": "挪到别的日子"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Which day",
+        "zh": "哪一天"
+       },
+       "required": true
+      },
+      {
+       "key": "to",
+       "type": "date",
+       "label": {
+        "en": "New day",
+        "zh": "挪到哪天"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "skip_day",
+     "kind": "mark",
+     "label": {
+      "en": "Skip one time or bring it back",
+      "zh": "跳过或恢复这一次"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Which day",
+        "zh": "哪一天"
+       },
+       "required": true
+      },
+      {
+       "key": "skip",
+       "type": "boolean",
+       "label": {
+        "en": "Skip",
+        "zh": "跳过"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "pause",
+     "kind": "mark",
+     "label": {
+      "en": "Pause or resume",
+      "zh": "暂停或恢复提醒"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.reminder",
+       "required": true
+      },
+      {
+       "key": "paused",
+       "type": "boolean",
+       "label": {
+        "en": "Paused",
+        "zh": "暂停"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "set_busy",
+     "kind": "mark",
+     "label": {
+      "en": "Mark a day as busy or free",
+      "zh": "标记这天没空或有空"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Which day",
+        "zh": "哪一天"
+       },
+       "required": true
+      },
+      {
+       "key": "busy",
+       "type": "boolean",
+       "label": {
+        "en": "Busy",
+        "zh": "没空"
+       },
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_goal",
+     "kind": "add",
+     "label": {
+      "en": "Add a countdown",
+      "zh": "添加倒计时"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Exam or goal",
+        "zh": "考试或目标"
+       },
+       "max": 160,
+       "required": true
+      },
+      {
+       "key": "exam_date",
+       "type": "date",
+       "label": {
+        "en": "Date",
+        "zh": "日期"
+       }
+      },
+      {
+       "key": "target_hours",
+       "type": "number",
+       "label": {
+        "en": "Hours planned",
+        "zh": "计划投入多少小时"
+       },
+       "min": 0,
+       "max": 100000
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_goal",
+     "kind": "edit",
+     "label": {
+      "en": "Edit countdown",
+      "zh": "修改倒计时"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.goal",
+       "required": true
+      },
+      {
+       "key": "title",
+       "type": "text",
+       "label": {
+        "en": "Exam or goal",
+        "zh": "考试或目标"
+       },
+       "max": 160
+      },
+      {
+       "key": "exam_date",
+       "type": "date",
+       "label": {
+        "en": "Date",
+        "zh": "日期"
+       }
+      },
+      {
+       "key": "target_hours",
+       "type": "number",
+       "label": {
+        "en": "Hours planned",
+        "zh": "计划投入多少小时"
+       },
+       "min": 0,
+       "max": 100000
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_goal",
+     "kind": "delete",
+     "label": {
+      "en": "Delete countdown and its topics",
+      "zh": "删除倒计时和它的科目"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.goal",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_topic",
+     "kind": "add",
+     "label": {
+      "en": "Add a topic",
+      "zh": "添加科目"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "goal_id",
+       "type": "ref",
+       "label": {
+        "en": "Countdown",
+        "zh": "倒计时"
+       },
+       "ref": "remind.goal",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Topic",
+        "zh": "科目或部分"
+       },
+       "max": 120,
+       "required": true
+      },
+      {
+       "key": "pct",
+       "type": "integer",
+       "label": {
+        "en": "Progress %",
+        "zh": "进度 %"
+       },
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "id": "edit_topic",
+     "kind": "edit",
+     "label": {
+      "en": "Edit topic",
+      "zh": "修改科目"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.topic",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Topic",
+        "zh": "科目或部分"
+       },
+       "max": 120
+      },
+      {
+       "key": "pct",
+       "type": "integer",
+       "label": {
+        "en": "Progress %",
+        "zh": "进度 %"
+       },
+       "min": 0,
+       "max": 100
+      }
+     ]
+    },
+    {
+     "id": "delete_topic",
+     "kind": "delete",
+     "label": {
+      "en": "Delete topic",
+      "zh": "删除科目"
+     },
+     "since": 2,
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "remind.topic",
        "required": true
       }
      ]
@@ -1579,6 +2533,17 @@
         "zh": "已还款"
        },
        "required": true
+      },
+      {
+       "key": "amount_hkd",
+       "type": "number",
+       "label": {
+        "en": "Amount paid (HKD)",
+        "zh": "还款金额（港币）"
+       },
+       "min": 0,
+       "max": 100000000,
+       "since": 2
       }
      ]
     },
