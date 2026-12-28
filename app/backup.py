@@ -20,6 +20,7 @@ from app.instance import (
 )
 from app.owner import hashed, is_owner
 
+CACHE_KB = 256 * 1024  # memory for a copy; without it a large one takes many times as long
 ARCHIVE = "snapshot"
 
 
@@ -95,16 +96,24 @@ def _data_key(folder: Path, secret: str) -> tuple[bytes, dict]:
     raise InstanceError("密码或恢复钥匙不对。")
 
 
+def _write_quickly(conn: sqlite3.Connection, name: str) -> None:
+    """For a new file that nobody uses yet. If the computer stops now the copy is thrown away, so it needs no journal."""
+    for setting in (f"cache_size = {-CACHE_KB}", "journal_mode = OFF", "synchronous = OFF"):
+        conn.execute(f"PRAGMA {name}.{setting}")
+
+
 def _copy_encrypted(database: Path, output: Path, key: bytes | None, new_key: bytes, live: bool) -> None:
     """Write an encrypted copy. SQLite itself takes the snapshot, so a running LIFE-OS may keep writing."""
     # A live database must see committed WAL pages. An archive is a closed single file.
     with closing(db.connect(database, mode="ro" if live else "ro&immutable=1", key=key)) as source:
         if key is not None:
             with closing(db.connect(output, key=new_key)) as dest:
-                source.backup(dest, pages=256)
+                _write_quickly(dest, "main")
+                source.backup(dest, pages=4096)
             return
         # Data from before encryption is written page by page into the encrypted file and never as a plain copy.
         source.execute(f"ATTACH DATABASE ? AS safe KEY \"x'{new_key.hex()}'\"", (output.as_uri(),))
+        _write_quickly(source, "safe")
         source.execute("BEGIN")
         numbers = {name: source.execute(f"PRAGMA main.{name}").fetchone()[0] for name in ("application_id", "user_version")}
         source.execute("SELECT sqlcipher_export('safe')")
@@ -132,6 +141,7 @@ def _snapshot(database: Path, stage: Path, restore: bool, secret: str) -> str | 
     with closing(db.connect(output, key=new_key)) as dest:
         dest.execute("PRAGMA trusted_schema=OFF")
         dest.execute("PRAGMA journal_mode=DELETE")
+        dest.execute(f"PRAGMA cache_size = {-CACHE_KB}")
         _check_snapshot(dest)
         # A backup keeps the format it came from. Only the restored copy is upgraded.
         if restore:

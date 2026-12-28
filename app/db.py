@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -124,12 +125,25 @@ def update_row(connection: sqlite3.Connection, table: str, row_id: int, values: 
                            (*values.values(), row_id))
 
 
+def _use_wal(connection: sqlite3.Connection) -> None:
+    """Only the first connection of a new or restored database really switches. SQLite does not wait for that lock itself."""
+    for _ in range(100):
+        try:
+            connection.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error):
+                raise
+            time.sleep(0.05)
+    connection.execute("PRAGMA journal_mode = WAL")
+
+
 def _open(path: Path, factory: type[sqlite3.Connection] = sqlite3.Connection) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = connect(path, factory=factory)
     try:
         connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA journal_mode = WAL")
+        _use_wal(connection)
         connection.execute("PRAGMA foreign_keys = ON")
     except sqlite3.Error:
         connection.close()

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "advice.html" import advice_cards, advice_settings %}
+{% from "paging.html" import pager, search %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}酒窖{% endblock %}
 {% block content %}
@@ -8,10 +9,10 @@
   <div class="module-actions"><a class="module-link" href="#locations-form">新建仓位</a><a class="button" href="#bottle-form">酒款入库</a></div>
 </header>
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
-{% if not selected %}{{ advice_cards(advice, request) }}{% endif %}
+{% if not selected and not q and not opened %}{{ advice_cards(advice, request) }}{% endif %}
 <nav class="filter-pills" aria-label="按仓位筛选">
-  <a href="/cellar?group={{ dimension }}"{% if not selected %} aria-current="true"{% endif %}>全部仓位</a>
-  {% for location in locations %}<a href="/cellar?group={{ dimension }}&amp;location={{ location.id }}"{% if selected == location.id|string %} aria-current="true"{% endif %}>{{ location.name }}</a>{% endfor %}
+  <a href="{{ link(location='') }}"{% if not selected %} aria-current="true"{% endif %}>全部仓位</a>
+  {% for location in locations %}<a href="{{ link(location=location.id) }}"{% if selected == location.id|string %} aria-current="true"{% endif %}>{{ location.name }}</a>{% endfor %}
 </nav>
 {% if segments %}
 <section class="type-mix" aria-label="所选库存的类型分布">
@@ -19,9 +20,11 @@
   <ul>{% for segment in segments %}<li><i class="swatch tone-{{ segment.tone }}" aria-hidden="true"></i>{{ segment.label }} <b>{{ segment.qty }}</b> 瓶</li>{% endfor %}</ul>
 </section>
 {% endif %}
+{% if long %}{{ search("/cellar", q, "搜索酒款、酒庄、产区或品种", {"group": dimension, "location": selected}) }}{% endif %}
 <nav class="group-switch" aria-label="库存分组">
-  {% for key, label in dimensions.items() %}<a href="/cellar?group={{ key }}{% if selected %}&amp;location={{ selected }}{% endif %}"{% if dimension == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  {% for key, label in dimensions.items() %}<a href="{{ link(group=key) }}"{% if dimension == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
+{% if opened %}<p><a class="module-link" href="{{ link() }}">回到全部分组</a></p>{% endif %}
 <section aria-label="分组库存" class="wine-grid">
   {% for group in groups %}
   <details open class="wine-group">
@@ -41,9 +44,11 @@
       </form>
     </div>
     {% endfor %}{% endfor %}
+    {% if group.more %}<p class="wine-more"><a class="module-link" href="{{ link(**{'in': group.label}) }}">看全部 {{ group.records }} 条</a></p>{% endif %}
   </details>
-  {% else %}<p class="module-empty">{% if selected %}这个仓位还没有库存。{% else %}尚无库存。登记入库后，酒款和余量会显示在这里。{% endif %}</p>{% endfor %}
+  {% else %}<p class="module-empty">{% if q %}没有找到「{{ q }}」。{% elif selected %}这个仓位还没有库存。{% else %}尚无库存。登记入库后，酒款和余量会显示在这里。{% endif %}</p>{% endfor %}
 </section>
+{% if part %}{{ pager(part, "酒款" if opened else "分组") }}{% endif %}
 <div class="entry-grid">
   <section class="entry-panel" id="locations-form">
     <h2>新建仓位</h2>

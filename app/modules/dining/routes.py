@@ -3,21 +3,26 @@ from datetime import date
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
+from app import db
 from app.modules.dining import repo
+from app.paging import SIZE, back, part, search_words
 from app.web import render
 
 router = APIRouter()
 
 
 def page(request: Request, error: str = "", status: int = 200):
-    restaurants = repo.list_restaurants()
     selected = request.query_params.get("view", "all")
     views = {"all": "全部", "wish": "想去", "visited": "去过"}
     if selected not in views:
         selected = "all"
-    visible = [r for r in restaurants if selected == "all" or r["status"] == selected]
-    return render(request, "dining.html", restaurants=visible, views=views, selected=selected,
-                  total=len(restaurants), visits=sum(r["visit_count"] for r in restaurants),
+    words, status_wanted = search_words(request), "" if selected == "all" else selected
+    with db.transaction(read_only=True) as conn:
+        total, visits = repo.counts(conn)
+        position = part(request, repo.count(conn, status_wanted, words), "/dining")
+        visible = repo.restaurants(conn, status_wanted, words, position.size, position.offset)
+    return render(request, "dining.html", restaurants=visible, views=views, selected=selected, part=position, q=words,
+                  long=bool(words) or total > SIZE, total=total, visits=visits,
                   today=date.today().isoformat(), error=error, status_code=status)
 
 
@@ -46,4 +51,4 @@ def visit(request: Request, rid: int, visit_date: str = Form("")):
     if day > date.today():
         return page(request, "到访日期不能晚于今天。", 400)
     repo.add_visit(rid, {"date": day.isoformat()})
-    return RedirectResponse("/dining", status_code=303)
+    return RedirectResponse(back(request, "/dining"), status_code=303)

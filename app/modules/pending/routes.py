@@ -24,8 +24,8 @@ CLOSET = {"add_" + kind: fields for kind, fields in wardrobe.FIELDS.items()}
 
 
 def _page(request: Request, error: str = "", status: int = 200):
-    locations, _ = cellar.inventory()
     with db.transaction(read_only=True) as conn:
+        locations = cellar.locations(conn)
         packing = ahead.advised(conn, date.today())
     return render(request, "pending.html", packing=packing, items=repo.open_items(), suggestions=phone.waiting(), sources=SOURCES,
                   modules={name: module["label"]["zh"] for name, module in checks.MODULES.items()}, decided=repo.decided(), locations=locations,

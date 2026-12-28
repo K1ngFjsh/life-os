@@ -142,7 +142,8 @@ class LifeWebTests(unittest.TestCase):
 
     def test_dining_wishlist_and_visit(self):
         self.submit("/dining", "/dining/restaurants", {"name": "纸林月舟小馆"})
-        rid = next(item["id"] for item in dining.list_restaurants() if item["name"] == "纸林月舟小馆")
+        with db.transaction(read_only=True) as conn:
+            rid = dining.restaurants(conn, "wish", "纸林月舟", 5, 0)[0]["id"]
         self.submit("/dining", f"/dining/restaurants/{rid}/visits", {"visit_date": "2001-01-12"})
         row = dining.get_restaurant(rid)
         self.assertEqual((row["status"], row["visit_count"]), ("visited", 1))

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "fields.html" import inputs %}
 {% from "advice.html" import advice_cards, advice_settings %}
+{% from "paging.html" import pager, search %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}衣柜{% endblock %}
 {% macro editor(kind, item) %}
@@ -12,17 +13,19 @@
 {% endmacro %}
 {% block content %}
 <header class="module-heading">
-  <div><h1>衣柜</h1><p>{{ total }} 件衣物 <span>·</span> {{ belongings|length }} 样随身物品</p></div>
+  <div><h1>衣柜</h1><p>{{ total }} 件衣物 <span>·</span> {{ belongings_total }} 样随身物品</p></div>
   <div class="module-actions"><a class="button" href="#add-garment">添加衣物</a><a class="module-link" href="#add-belonging">添加随身物品</a></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
-{% if not category %}{{ advice_cards(advice, request) }}{% endif %}
-{% if everything and not category %}
-<details class="entry-panel worn-panel"{% if day != today or message == '已记下穿了什么。' %} open{% endif %}><summary>记下{{ '今天' if day == today else day }}穿了什么</summary>
+{% if not category and not q and not find %}{{ advice_cards(advice, request) }}{% endif %}
+{% if records and not category %}
+<details class="entry-panel worn-panel"{% if day != today or find or message == '已记下穿了什么。' %} open{% endif %}><summary>记下{{ '今天' if day == today else day }}穿了什么</summary>
   <form class="compact-entry" method="get" action="/wardrobe"><label class="field">日期<input type="date" name="day" value="{{ day }}" max="{{ today }}"></label><button class="secondary" type="submit">换一天</button></form>
+  {% if long %}<form class="compact-entry" method="get" action="/wardrobe"><input type="hidden" name="day" value="{{ day }}"><label class="field">找其他衣物<input type="search" name="find" maxlength="80" value="{{ find }}"></label><button class="secondary" type="submit">找</button></form>
+  <p class="muted">{{ "已勾选的，和名称、颜色或位置里有「" ~ find ~ "」的衣物。" if find else "已勾选的，和近半年常穿的衣物。" }}勾选后先保存，再找别的。</p>{% endif %}
   <form class="stack" method="post" action="/wardrobe/worn">{{ csrf_field(request) }}<input type="hidden" name="day" value="{{ day }}">
-    <div class="worn-boxes">{% for item in everything %}<label class="tick"><input type="checkbox" name="garment" value="{{ item.id }}"{% if item.id in worn %} checked{% endif %}> {{ item.name }}</label>{% endfor %}</div>
+    <div class="worn-boxes">{% for item in to_tick %}<label class="tick"><input type="checkbox" name="garment" value="{{ item.id }}"{% if item.id in worn %} checked{% endif %}> {{ item.name }}</label>{% endfor %}</div>
     <button type="submit">保存</button></form>
   <p class="muted">记得越久，LIFE-OS 越知道哪些衣服常一起穿，出门清单也会先挑常穿的。</p>
 </details>
@@ -31,6 +34,7 @@
   <h2 class="section-title" id="garments">衣物</h2>
   <nav class="filter-pills" aria-label="按种类筛选"><a href="/wardrobe"{% if not category %} aria-current="true"{% endif %}>全部</a>
     {% for key, name in words.garment.category.items() if key in used %}<a href="/wardrobe?category={{ key }}"{% if key == category %} aria-current="true"{% endif %}>{{ name }}</a>{% endfor %}</nav>
+  {% if long %}{{ search("/wardrobe", q, "搜索衣物的名称、颜色或位置", {"category": category}) }}{% endif %}
   <div class="catalog-grid">
   {% for item in garments %}
     <article class="catalog-card">
@@ -38,11 +42,12 @@
         <span class="record-status{% if item.status != 'ready' %} is-neutral{% endif %}">{{ words.garment.status[item.status] }}</span></div>
       <h2>{{ item.name }}{% if item.qty > 1 %} × {{ item.qty }}{% endif %}</h2>
       <p class="record-stat">{{ [words.garment.warmth[item.warmth] if item.warmth, words.garment.formality[item.formality] if item.formality, '下雨天用' if item.for_rain, item.place]|select|join(' · ') or '还没填保暖程度和正式程度' }}</p>
-      {% if item.id in times %}<p class="muted">穿过 {{ times[item.id].days }} 天 · 最近 {{ times[item.id].last }}</p>{% endif %}
+      {% if item.times %}<p class="muted">穿过 {{ item.times }} 天 · 最近 {{ item.last }}</p>{% endif %}
       {{ editor('garment', item) }}
     </article>
-  {% else %}<p class="module-empty">还没有衣物。先记几件常穿的就够用。</p>{% endfor %}
+  {% else %}<p class="module-empty">{{ "没有找到「" ~ q ~ "」。" if q else "还没有衣物。先记几件常穿的就够用。" }}</p>{% endfor %}
   </div>
+  {{ pager(clothes, "衣物") }}
 </section>
 <section aria-labelledby="belongings">
   <h2 class="section-title" id="belongings">随身物品</h2>
@@ -56,6 +61,7 @@
     </article>
   {% else %}<p class="module-empty">证件、充电器、转换插头，都可以记在这里。</p>{% endfor %}
   </div>
+  {{ pager(things, "随身物品") }}
 </section>
 {% for kind, title in (('garment', '添加衣物'), ('belonging', '添加随身物品')) %}
 <section class="entry-panel" aria-labelledby="add-{{ kind }}">

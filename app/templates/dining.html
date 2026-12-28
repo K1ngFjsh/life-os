@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "paging.html" import pager, search %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}餐厅{% endblock %}
 {% block content %}
@@ -8,6 +9,7 @@
 </header>
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
 <nav class="filter-pills" aria-label="按餐厅状态筛选">{% for k,label in views.items() %}<a href="/dining?view={{ k }}"{% if k == selected %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if long %}{{ search("/dining", q, "搜索餐厅、城市或菜系", {"view": selected}) }}{% endif %}
 <section class="catalog-grid" aria-label="我的餐厅">
   {% for restaurant in restaurants %}
   <article class="catalog-card dining-record">
@@ -21,8 +23,9 @@
       <button class="button" type="submit">登记到访</button>
     </form>
   </article>
-  {% else %}<p class="module-empty">{{ '还没有收藏餐厅。' if selected == 'all' else '这里还没有符合条件的餐厅。' }}</p>{% endfor %}
+  {% else %}<p class="module-empty">{{ '没有找到「' ~ q ~ '」。' if q else '还没有收藏餐厅。' if selected == 'all' else '这里还没有符合条件的餐厅。' }}</p>{% endfor %}
 </section>
+{{ pager(part, "餐厅") }}
 <section class="entry-panel" id="add-restaurant">
   <h2>收藏餐厅</h2>
   <form class="compact-entry" method="post" action="/dining/restaurants">
