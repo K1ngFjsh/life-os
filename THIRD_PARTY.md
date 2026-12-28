@@ -12,10 +12,12 @@ LIFE-OS 通过公开 PyPI 安装运行与开发依赖。各依赖包的精确版
 | **Apache-2.0 OR BSD-3-Clause** | `cryptography` |
 | **Apache-2.0** | `opentelemetry-api`、`python-multipart` |
 | **MPL-2.0** | `certifi` |
+| **zlib** | `sqlcipher3` |
 | **PSF-2.0** | `typing-extensions` |
 
 **补充说明：**
 
+- `sqlcipher3` 自带编译好的 SQLCipher（BSD 风格许可证，Zetetic LLC）、SQLite（公有领域）与 OpenSSL（Apache-2.0），用来加密私人实例的数据库。
 - `mcp` 及其依赖用于 AI 只读接口。`pywin32` 只在 Windows 安装，`httpx2-jsfetch` 只在浏览器版 Python 安装，许可证见各自发行包。
 - HTTP 客户端（`httpx` / `httpcore`）仅用于本地 Web 测试。
 - 前端页面完全基于本地 HTML、CSS、JavaScript 与系统字体构建，无外部 CDN 依赖。

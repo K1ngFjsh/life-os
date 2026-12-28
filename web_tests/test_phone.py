@@ -1070,7 +1070,7 @@ class UpgradeTests(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
     def test_older_formats_upgrade_only_in_the_restored_copy(self):
-        for version in range(1, instances.FORMAT):
+        for version in range(1, instances.FORMAT + 1):  # The latest format was readable too before encryption.
             with self.subTest(version=version):
                 old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
                 source = old_format.make(old, version, "owner", PASSWORD)

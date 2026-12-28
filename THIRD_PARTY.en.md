@@ -12,10 +12,12 @@ LIFE-OS installs runtime and development dependencies from public PyPI. Exact ve
 | **Apache-2.0 OR BSD-3-Clause** | `cryptography` |
 | **Apache-2.0** | `opentelemetry-api`, `python-multipart` |
 | **MPL-2.0** | `certifi` |
+| **zlib** | `sqlcipher3` |
 | **PSF-2.0** | `typing-extensions` |
 
 **Additional Notes:**
 
+- `sqlcipher3` carries compiled SQLCipher (BSD-style license, Zetetic LLC), SQLite (public domain) and OpenSSL (Apache-2.0). It encrypts the database of private instances.
 - `mcp` and its dependencies provide the read-only AI endpoint. `pywin32` is installed only on Windows and `httpx2-jsfetch` only on browser-based Python; see their distributions for license terms.
 - The HTTP client libraries (`httpx` / `httpcore`) are used for web testing.
 - The web UI relies exclusively on local HTML, CSS, JavaScript, and system fonts.

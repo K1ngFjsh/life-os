@@ -71,10 +71,14 @@ The phone app, the closet and training plans need the new data format. The upgra
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04
-uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-6
-uv run --locked python -m app.server serve --data-dir ../life-os-format-6 --port 8001
+uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-encrypted
+uv run --locked python -m app.server serve --data-dir ../life-os-encrypted --port 8001
 ```
 
-Formats 1 to 5 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
+Formats 1 to 6 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
 
-**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 6.
+The restored database is encrypted. Both commands ask for your password, and the first shows a recovery key once. Write it down. The old directory is not encrypted. When you have checked the new one, delete the old directory and old backups yourself.
+
+Keep the same address for the new directory, so that the phone keeps changes it has not sent yet. After LIFE-OS restarts, the phone asks you to sign in again. That sign-in also unlocks the database.
+
+**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open the encrypted database.

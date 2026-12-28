@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-from fastapi import Request
+if TYPE_CHECKING:  # The data layer uses this module too and runs without the web packages.
+    from fastapi import Request
 
 SIZE = 100
 MAX_SEARCH = 80

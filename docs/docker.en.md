@@ -25,7 +25,7 @@ The private instance starts with an empty database and stores records in the Com
 
 ## Back up, update and restart
 
-Once you have claimed the instance, create a backup inside the running container and copy it to a secure directory outside the repository. Use a new directory name for each backup. Verify the copy before recreating the container.
+Once you have claimed the instance, create a backup inside the running container and copy it to a secure directory outside the repository. Use a new directory name for each backup. The command asks for your password. Verify the copy before recreating the container.
 
 ```bash
 docker compose exec private python -m app.backup save /data /tmp/life-os-backup-01
@@ -37,6 +37,8 @@ After updating the code, rebuild from the same directory with the same Compose p
 ```bash
 docker compose up --build -d --wait private
 ```
+
+After every restart, open the page and sign in once with your password. The database is [encrypted](encryption.en.md), and no AI or phone can use it before that.
 
 If the new version says the data comes from an older version, the volume is left unchanged but the service will not start. Restore your backup to a new directory as described below, which upgrades the copy, and start it with Python.
 
