@@ -1673,6 +1673,16 @@
        },
        "min": 0,
        "max": 1000000000
+      },
+      {
+       "key": "flip_level",
+       "type": "number",
+       "label": {
+        "en": "Switch level",
+        "zh": "切换点位"
+       },
+       "min": 0,
+       "max": 1000000000
       }
      ]
     },

@@ -109,8 +109,9 @@ def reminders(conn, only=None) -> list[dict]:
     return found
 
 
-def _plan(today: date) -> list[dict]:
-    days = remind_repo.week_plan(today - timedelta(days=1), today, 14)
+def plan(first: date, today: date, length: int) -> list[dict]:
+    """What the reminders ask for on each of these days."""
+    days = remind_repo.week_plan(first, today, length)
     return [{"date": day.isoformat(), "items": sorted((
         {"id": item["id"], "title": item["title"], "date": occurrence.occ.isoformat(),
          "time": item["due_time"] if item["kind"] == "once" else item["time"], "state": STATES[state]}
@@ -138,7 +139,7 @@ def signal_days(conn, only=None) -> list[dict]:
 
 def news(conn, only=None) -> list[dict]:
     return [{**item, "local": bool(item["local"])} for item in _rows(conn, """
-        SELECT id, title, summary, source, url, published_at, source_id LIKE 'local:%' AS local FROM news_items
+        SELECT id, title, summary, analysis, source, url, published_at, source_id LIKE 'local:%' AS local FROM news_items
         WHERE ?1 IS NULL OR id = ?1 ORDER BY published_at DESC, id DESC LIMIT 200""", only)]
 
 
@@ -266,7 +267,7 @@ def take(user: str) -> dict:
                 "cellar": {"locations": locations(conn), "bottles": cellar},
                 "dining": {"restaurants": dining},
                 "travel": {"trips": trips(conn)},
-                "remind": {"overdue": _overdue(today), "days": _plan(today), "reminders": reminders(conn)},
+                "remind": {"overdue": _overdue(today), "days": plan(today - timedelta(days=1), today, 14), "reminders": reminders(conn)},
                 "cards": {"cards": cards, "payments": payments},
                 "signals": {"days": signal_days(conn)},
                 "news": {"items": news(conn)},

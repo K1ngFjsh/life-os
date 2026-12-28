@@ -159,7 +159,7 @@ def _set_paid(conn, args, old, today):
 
 def _record_day(conn, args, old, today):
     before = next(iter(snapshot.signal_days(conn, args["date"])), None)
-    # Figures that are not mentioned stay as they were. The phone never sends the flip level.
+    # Figures that are not mentioned stay as they were.
     figures = {key: args.get(key, before and before[key]) for key in ("close", "sma200", "flip_level")}
     signals.record_day(signals.Day(date.fromisoformat(args["date"]), int(args["exposure"]), **figures))
     return args["date"], before
