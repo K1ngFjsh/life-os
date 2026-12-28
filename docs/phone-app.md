@@ -67,7 +67,7 @@ TZ=Asia/Hong_Kong uv run --locked python -m app.server serve --data-dir ../life-
 
 ## 升级旧数据到格式 6
 
-手机应用、衣柜、知识图谱和训练计划需要新的数据格式。旧目录不会被改动，升级发生在恢复出来的新目录里。先停止旧服务，再运行：
+手机应用、衣柜和训练计划需要新的数据格式。旧目录不会被改动，升级发生在恢复出来的新目录里。先停止旧服务，再运行：
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04

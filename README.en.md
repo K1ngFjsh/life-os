@@ -77,7 +77,7 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Use the phone app** · Read and change the seven modules on your phone, and confirm suggestions from photos, speech and an AI. The phone connects through your own HTTPS address. See [the phone app guide](docs/phone-app.en.md).
 
-**Closet and knowledge map** · Record your clothes and the things you bring on trips. Trips, cities, restaurants, reminders and clothes are linked automatically, and you can add links yourself. See [the knowledge map guide](docs/knowledge-map.en.md).
+**Closet** · Record your clothes and the things you bring on trips. Trips, cities, restaurants, reminders and clothes are linked underneath, for advice and for the AIs you allow. See [the knowledge map guide](docs/knowledge-map.en.md).
 
 **Thinking ahead (想在前面)** · Add a trip and LIFE-OS asks whether to plan your closet, for example what to bring skiing and what is missing. Wine that is running out and chores you tend to do late are mentioned on their own pages. The AI you allow can read this and prepare a packing list for you to confirm. See [the guide](docs/ahead.en.md).
 

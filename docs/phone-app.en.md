@@ -67,7 +67,7 @@ A change and its record are written together. After a power cut or a lost connec
 
 ## Upgrade older data to format 6
 
-The phone app, the closet, the knowledge map and training plans need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
+The phone app, the closet and training plans need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04

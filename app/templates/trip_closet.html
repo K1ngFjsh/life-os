@@ -8,7 +8,7 @@
 {% block content %}
 <header class="module-heading">
   <div><h1>{{ trip.title|visible }}</h1><p>{{ trip.start_date }} 至 {{ trip.end_date }} <span>·</span> {{ days }} 天{% if activity %} <span>·</span> {{ activity }}{% endif %}</p></div>
-  <div class="module-actions"><a class="module-link" href="/wardrobe">衣柜</a><a class="module-link" href="/travel">旅行</a><a class="module-link" href="/links/{{ trip.thing_id }}">知识图谱</a></div>
+  <div class="module-actions"><a class="module-link" href="/wardrobe">衣柜</a><a class="module-link" href="/travel">旅行</a></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}

@@ -120,7 +120,6 @@ class AheadTests(unittest.TestCase):
         self.assertEqual(self.post("/wardrobe/worn", "/wardrobe", day=today.isoformat(), garment=["1", "3"]).status_code, 303)
         self.assertEqual(self.sql("SELECT garment_id FROM worn WHERE day = ?", today.isoformat()), [(1,), (3,)])
         self.assertIn(f"最近 {today.isoformat()}", self.web.get("/wardrobe").text)
-        self.assertIn("一起穿过 3 天", self.web.get(f"/links/{self.thing('云纹白衬衫')}").text)
         for fields in ({"day": "x"}, {"day": (today + timedelta(days=1)).isoformat()}, {"day": today.isoformat(), "garment": "999"}):
             with self.subTest(fields):
                 self.assertEqual(self.post("/wardrobe/worn", "/wardrobe", **fields).status_code, 400)

@@ -255,13 +255,10 @@
 .module-boxes { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .key-text { display: block; padding: 10px 12px; border-radius: 9px; background: var(--tint); overflow-wrap: anywhere; user-select: all; }
 
-/* Closet and 知识图谱. */
+/* Closet. */
 .tick { display: flex; align-items: center; gap: 8px; min-height: 42px; margin-top: 27px; }
 .optional-fields form + form { margin-top: 12px; }
 .catalog-card .optional-fields { margin-top: auto; }
-.link-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--soft-line); }
-.link-row .link-target { flex: 2 1 180px; margin: 0 0 9px; overflow-wrap: anywhere; }
-.thing-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Advice, in the module it is about, and the closet page of a trip. */
 .advice-stack { display: grid; gap: 12px; margin-bottom: 20px; }

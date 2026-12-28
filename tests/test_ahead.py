@@ -262,10 +262,9 @@ class TripTests(Base):
         items = self.plan(self.trip(-5))[0]
         self.assertIn("新长裤", items)
         self.assertNotIn("长裤", items)
-        shirt = self.do(links.get, self.thing("garment", "衬衫"))
-        self.assertEqual([(row["label"], row["times"]) for row in self.do(repo.together, shirt)], [("新长裤", 2)])
+        self.assertEqual(self.do(repo.worn_with, ids["衬衫"]), {ids["新长裤"]: 2})
         self.do(repo.set_worn, TODAY - timedelta(days=2), [], TODAY)
-        self.assertEqual(self.do(repo.together, shirt), [])
+        self.assertEqual(self.do(repo.worn_with, ids["衬衫"]), {ids["新长裤"]: 1})
         for day, numbers in ((TODAY + timedelta(days=1), []), (TODAY, [999])):
             with self.assertRaises(repo.AheadError):
                 self.do(repo.set_worn, day, numbers, TODAY)

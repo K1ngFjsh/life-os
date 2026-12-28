@@ -143,21 +143,15 @@ def _closet_and_links(connection, today, timestamp):
             "INSERT INTO belongings(name, kind, expires_on, every_trip, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
             (name, kind, days and (today + timedelta(days=days)).isoformat(), every_trip, timestamp, timestamp))
 
-    # Records above already have their things and links. These are the ones an owner adds by hand.
-    person = connection.execute("INSERT INTO things(kind, module, label, note) VALUES ('person', 'people', '林小舟', '虚构人物。喜欢纸船。')").lastrowid
-    note = connection.execute("INSERT INTO things(kind, module, label, note) VALUES ('note', 'notes', '折云港散步路线', '先去旧车站，再沿河走到灯塔。')").lastrowid
+    # Records above already have their things and links. These are the ones that need a decision.
     thing = "(SELECT id FROM things WHERE kind = ? AND label = ?)"
     connection.execute("UPDATE trips SET companions = '林小舟、周远' WHERE title = '折云港周末散步'")
     for first, rel, second in [
-        (("trip", "折云港周末散步"), "with", person), (note, "about", ("city", "折云港")), (("news", "折云港举办纸船展"), "about", ("city", "折云港")),
+        (("news", "折云港举办纸船展"), "about", ("city", "折云港")),
         (("reminder", "整理纸船展的速写"), "for", ("trip", "折云港周末散步")), (("trip", "苇岸采风手记"), "forgot", ("belonging", "群岛转换插头")),
     ]:
-        ends, args = [], []
-        for end in (first, second):
-            ends.append("?" if isinstance(end, int) else thing)
-            args.extend([end] if isinstance(end, int) else end)
-        connection.execute(f"INSERT INTO links(from_id, rel, to_id, state, origin) VALUES ({ends[0]}, ?, {ends[1]}, 'confirmed', 'owner')",
-                           (*args[:1 if isinstance(first, int) else 2], rel, *args[1 if isinstance(first, int) else 2:]))
+        connection.execute(f"INSERT INTO links(from_id, rel, to_id, state, origin) VALUES ({thing}, ?, {thing}, 'confirmed', 'owner')",
+                           (*first, rel, *second))
 
 
 def _history(connection, today, timestamp):
