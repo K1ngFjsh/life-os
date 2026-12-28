@@ -127,14 +127,56 @@ class AccessTests(unittest.TestCase):
         self.assertEqual([record["data"]["name"] for record in found["records"]], [LURE])
         self.assertEqual(self.sql("SELECT * FROM bottles"), before)
 
-    def test_the_connection_cannot_write_and_offers_only_reading_tools(self):
+    def test_the_only_tool_that_is_not_reading_leaves_a_suggestion(self):
         token, identifier = self.key("reader", "cellar")
         tools = self.rpc(token, "tools/list").json()["result"]["tools"]
-        self.assertEqual({tool["name"] for tool in tools}, {"list_modules", "search_records", "get_record", "related_records"})
-        self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools))
+        self.assertEqual({tool["name"] for tool in tools}, {"list_modules", "search_records", "get_record", "related_records", "advice", "trip_closet", "suggest_packing"})
+        self.assertEqual([tool["name"] for tool in tools if not tool["annotations"]["readOnlyHint"]], ["suggest_packing"])
         with db.use_space(self.instance.database), closing(reader._connect(identifier)) as conn:
             with self.assertRaises(sqlite3.OperationalError):
                 conn.execute("DELETE FROM bottles")
+
+    def test_advice_shows_only_what_the_key_may_read(self):
+        kinds = lambda *modules: {item["kind"] for item in self.call(self.key("reader", *modules)[0], "advice")["structuredContent"]["advice"]}
+        self.assertEqual(kinds(), set())
+        self.assertEqual(kinds("travel", "remind"), {"总是晚做的提醒"})
+        self.assertEqual(kinds("cellar"), {"酒快喝完了"})
+        self.assertEqual(kinds("travel", "wardrobe"), {"出门前整理衣柜"})
+
+    def test_an_ai_organizes_the_closet_and_the_owner_decides(self):
+        trip = str(self.sql("SELECT id FROM trips WHERE title = '折云港周末散步'")[0][0])
+        page, items = f"/wardrobe/trip/{trip}", [{"id": "garment-1", "why": "晚饭穿 <b>"}, {"id": "belonging-3"}]
+        for modules in (("travel",), ("travel", "wardrobe"), ("travel", "suggest")):
+            self.assertTrue(self.call(self.key("reader", *modules)[0], "suggest_packing", id=trip, items=items)["isError"])
+        self.assertTrue(self.call(self.key("reader", "travel")[0], "trip_closet", id=trip)["isError"])
+        token, identifier = self.key("reader", "travel", "wardrobe", "suggest", name="整理助手")
+        seen = self.call(token, "trip_closet", id=trip)["structuredContent"]
+        self.assertTrue(seen["can_suggest"])
+        self.assertIn("garment-1", {thing["id"] for thing in seen["closet"]})
+        self.assertIsNone(self.call(token, "trip_closet", id="999")["structuredContent"]["trip"])
+        links = self.sql("SELECT * FROM links")
+        past = str(self.sql("SELECT id FROM trips WHERE title = '折云港看灯'")[0][0])
+        for bad in ({"id": trip, "items": []}, {"id": trip, "items": [{"id": "garment-999"}]}, {"id": trip, "items": [{"id": "garment-1", "x": 1}]}, {"id": trip, "items": "x"},
+                    {"id": trip, "items": items, "note": 5}, {"id": trip, "items": [{"id": "garment-1", "why": "长" * 201}]}, {"id": past, "items": items}, {"id": "x", "items": items}, {"id": trip}):
+            with self.subTest(str(bad)[:80]):
+                self.assertTrue(self.call(token, "suggest_packing", **bad)["isError"])
+        self.assertEqual(self.sql("SELECT count(*) FROM pack_advice"), [(0,)])
+        self.assertTrue(self.call(token, "suggest_packing", id=trip, items=items, note="还缺一双厚袜")["structuredContent"]["waiting_for_owner"])
+        self.assertEqual(self.sql("SELECT * FROM links"), links)  # Nothing is packed yet.
+        shown = self.web.get(page).text
+        for words in ("整理助手 帮你整理的", "还缺一双厚袜", "晚饭穿 &lt;b&gt;"):
+            self.assertIn(words, shown)
+        self.assertIn(page, self.web.get("/pending").text)
+        thing = self.sql("SELECT id FROM things WHERE kind = 'garment' AND row_id = '1'")[0][0]
+        self.assertEqual(self.form(page, page + "/packed", thing=thing).status_code, 303)
+        self.assertEqual(self.sql("SELECT to_id FROM links WHERE rel = 'packed'"), [(thing,)])
+        self.assertEqual(self.sql("SELECT count(*) FROM pack_advice"), [(0,)])
+        self.call(token, "suggest_packing", id=trip, items=items)
+        self.assertEqual(self.form(page, page + "/dropped").status_code, 303)
+        self.assertEqual(self.sql("SELECT count(*) FROM pack_advice"), [(0,)])
+        with db.use_space(self.instance.database):
+            access.revoke(identifier)
+        self.assertEqual(self.rpc(token, "tools/call", {"name": "suggest_packing", "arguments": {"id": trip, "items": items}}).status_code, 401)
 
     def test_private_card_fields_never_leave(self):
         self.sql("UPDATE cards SET last4 = '7391', notes = '虚构私密备注'")
@@ -175,7 +217,7 @@ class AccessTests(unittest.TestCase):
         for mode in ("legacy", "auto"):
             version, tools, records = asyncio.run(use(mode))
             versions.add(version)
-            self.assertEqual((tools, len(records)), (4, 1))
+            self.assertEqual((tools, len(records)), (7, 1))
         self.assertEqual(len(versions), 2, versions)
 
     # Boundaries

@@ -32,18 +32,19 @@ def _day(value, today: date) -> date:
         return today
 
 
-def _page(request: Request, error: str = "", status: int = 200):
+def page(request: Request, error: str = "", status: int = 200):
     category = request.query_params.get("category", "")
     today = date.today()
     with db.transaction(read_only=True) as conn:
         garments, belongings = snapshot.garments(conn), snapshot.belongings(conn)
         day = _day(request.query_params.get("day"), today)
         worn = {row["garment_id"] for row in conn.execute("SELECT garment_id FROM worn WHERE day = ?", (day.isoformat(),))}
+        advice = ahead.for_page(conn, "wardrobe", today)
         times = {row["garment_id"]: dict(row) for row in conn.execute(
             "SELECT garment_id, count(*) AS days, max(day) AS last FROM worn GROUP BY garment_id")}
     order = list(WORDS["garment"]["category"])
     garments.sort(key=lambda item: order.index(item["category"]))
-    return render(request, "wardrobe.html", garments=[item for item in garments if category in ("", item["category"])],
+    return render(request, "wardrobe.html", advice=advice, garments=[item for item in garments if category in ("", item["category"])],
                   everything=garments, day=day.isoformat(), worn=worn, times=times,
                   belongings=belongings, total=sum(item["qty"] for item in garments), fields=FIELDS, words=WORDS, category=category,
                   used={item["category"] for item in garments}, today=today.isoformat(), soon=(today + timedelta(days=SOON)).isoformat(),
@@ -52,12 +53,12 @@ def _page(request: Request, error: str = "", status: int = 200):
 
 @router.get("")
 def index(request: Request):
-    return _page(request)
+    return page(request)
 
 
 async def _change(request: Request, change: str, kind: str, item_id: int | None = None):
     if kind not in KINDS:
-        return _page(request, "没有这一类。", 404)
+        return page(request, "没有这一类。", 404)
     args = form_args(await request.form(), FIELDS[kind]) if change != "delete" else {}
     if item_id is not None:
         args["id"] = str(item_id)
@@ -66,7 +67,7 @@ async def _change(request: Request, change: str, kind: str, item_id: int | None 
         with db.transaction() as conn:
             actions.apply(conn, "wardrobe", f"{change}_{kind}", args, "owner")
     except checks.Refused as refusal:
-        return _page(request, str(refusal), refusal.status)
+        return page(request, str(refusal), refusal.status)
     return RedirectResponse(f"/wardrobe?notice={change}", status_code=303)
 
 
@@ -79,9 +80,9 @@ async def worn(request: Request):
         with db.transaction() as conn:
             ahead.set_worn(conn, day, numbers, date.today())
     except ahead.AheadError as error:
-        return _page(request, str(error), 400)
+        return page(request, str(error), 400)
     except ValueError:
-        return _page(request, "请选择有效的日期。", 400)
+        return page(request, "请选择有效的日期。", 400)
     return RedirectResponse(f"/wardrobe?notice=worn&day={day.isoformat()}", status_code=303)
 
 

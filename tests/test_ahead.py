@@ -57,6 +57,15 @@ class LogicTests(unittest.TestCase):
                 self.assertIsNone(logic.habit(cases))
 
 
+class ActivityTests(unittest.TestCase):
+    def test_words_in_a_trip(self):
+        for text, name in (("日本滑雪", "滑雪"), ("Japan ski", "滑雪"), ("Skiing in Niseko", "滑雪"), ("三亚海边", "下水"), ("Beach week", "下水"), ("Hiking 周末", "徒步"),
+                           ("Whisky tasting", None), ("skincare 展会", None), ("上海出差", None)):
+            with self.subTest(text):
+                found = logic.activity(text)
+                self.assertEqual(found and found.name, name)
+
+
 class Base(LinkBase):
     def bottle(self, name, qty=3, **more):
         if not self.rows("SELECT 1 FROM cellar_locations"):
@@ -193,6 +202,17 @@ class TripTests(Base):
         self.assertTrue(any("护照" in line and "到期" in line for line in plan["missing"]))
         self.assertIn("毛衣", self.plan(trip, 5, False)[0])
         self.assertNotIn("薄外套", self.plan(trip)[0])  # Without a temperature no coat is guessed.
+
+    def test_an_activity_brings_its_own_things_and_says_what_is_missing(self):
+        for name, category, more in (("雪服", "outer", {"warmth": 5}), ("旧雪裤", "bottom", {"status": "lent"}), ("羊毛袜", "underwear", {})):
+            wardrobe.create("garments", {"name": name, "category": category, **more})
+        items, plan = self.plan(self.trip(-5, title="日本滑雪", purpose="leisure"))
+        self.assertEqual(plan["activity"], "滑雪")
+        self.assertIn("滑雪常用：滑雪外套", items["雪服"]["why"])
+        self.assertIn("羊毛袜", items)
+        self.assertNotIn("薄外套", items)  # The ski jacket is the coat.
+        self.assertIn("滑雪要用的「旧雪裤」在洗或借出", plan["missing"])
+        self.assertTrue(any("没找到：保暖内层、滑雪手套、雪镜、头盔。" in line for line in plan["missing"]))
 
     def test_what_was_forgotten_once_is_remembered_as_a_fact(self):
         self.said(self.trip(100), 转换插头="forgot")

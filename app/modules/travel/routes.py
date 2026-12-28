@@ -3,6 +3,8 @@ from datetime import date
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
+from app import db
+from app.modules.ahead import repo as ahead
 from app.modules.travel import repo
 from app.web import render
 
@@ -19,7 +21,12 @@ def page(request: Request, error: str = "", status: int = 200):
         selected = "all"
     visible = [trip for trip in trips if selected == "all" or
                (trip["end_date"] >= today) == (selected == "planned")]
-    return render(request, "travel.html", trips=visible, total=len(trips), views=views,
+    planned = request.query_params.get("planned", "")
+    popup = None
+    if planned.isascii() and planned.isdigit() and len(planned) <= 15:
+        with db.transaction(read_only=True) as conn:
+            popup = ahead.prompt(conn, int(planned), date.today())
+    return render(request, "travel.html", popup=popup, trips=visible, total=len(trips), views=views,
                   selected=selected, purposes=PURPOSES, today=today, error=error, status_code=status)
 
 
@@ -42,8 +49,8 @@ def trip(request: Request, title: str = Form(""), start_date: str = Form(""), en
         return page(request, "结束日期不能早于出发日期。", 400)
     if purpose not in PURPOSES:
         return page(request, "请选择行程的目的。", 400)
-    repo.create_trip({"title": title, "start_date": start.isoformat(), "end_date": end.isoformat(), "purpose": purpose})
-    return RedirectResponse("/travel", status_code=303)
+    trip_id = repo.create_trip({"title": title, "start_date": start.isoformat(), "end_date": end.isoformat(), "purpose": purpose})
+    return RedirectResponse(f"/travel?planned={trip_id}", status_code=303)
 
 
 @router.post("/travel/trips/{trip_id:int}/stops")

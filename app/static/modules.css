@@ -263,18 +263,22 @@
 .link-row .link-target { flex: 2 1 180px; margin: 0 0 9px; overflow-wrap: anywhere; }
 .thing-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* 想在前面. Each card takes the color of the module it is about. */
-.ahead-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 16px; padding: clamp(15px, 2vw, 21px); background: white; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; }
-.ahead-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--tint); color: var(--accent); }
-.ahead-icon svg { width: 24px; height: 24px; }
-.ahead-body h2 { margin: 0 0 5px; font-size: 1.22rem; }
-.ahead-body p { margin: 0 0 9px; }
-.ahead-body ul, .plain-list { margin: 0 0 9px; padding-left: 1.2em; font-size: .9rem; }
-.ahead-actions, .ahead-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ahead-actions { margin-top: 11px; }
-.ahead-settings { margin-top: 24px; }
-.ahead-list { display: grid; margin: 0 0 13px; padding: 0; list-style: none; }
-.ahead-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--soft-line); }
+/* Advice, in the module it is about, and the closet page of a trip. */
+.advice-stack { display: grid; gap: 12px; margin-bottom: 20px; }
+.advice-card { padding: clamp(15px, 2vw, 21px); background: white; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; }
+.advice-card h2, .popup h2 { margin: 0 0 5px; font-size: 1.18rem; }
+.advice-card p, .popup p { margin: 0 0 9px; }
+.advice-card ul, .plain-list { margin: 0 0 9px; padding-left: 1.2em; font-size: .9rem; }
+.advice-actions, .advice-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.advice-card .optional-fields { margin-top: 11px; }
+.advice-settings { margin-top: 24px; }
+.advice-settings > form { margin: 11px 0; }
+.advice-list { display: grid; margin: 0 0 13px; padding: 0; list-style: none; }
+.advice-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--soft-line); }
+.popup { position: fixed; z-index: 20; right: clamp(16px, 3vw, 32px); bottom: clamp(16px, 3vw, 32px); width: min(400px, calc(100vw - 32px)); padding: 20px 22px; background: white; border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 14px; box-shadow: 0 14px 44px #231d2038; }
+.ai-note { margin-top: 15px; padding: 12px 15px; background: var(--tint); border-radius: 10px; }
+.drop-advice { margin-top: 11px; }
+.ai-note p { margin: 4px 0 0; }
 .trip-plan { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 15px; align-items: start; }
 .pack-list { margin: 15px 0; padding: 0; list-style: none; }
 .pack-item { display: flex; align-items: flex-start; gap: 11px; padding: 10px 0; border-top: 1px solid var(--soft-line); cursor: pointer; }
@@ -282,7 +286,7 @@
 .pack-item small { display: block; margin-top: 2px; color: var(--muted); font-size: .83rem; }
 .worn-boxes { display: flex; flex-wrap: wrap; gap: 0 20px; width: 100%; }
 .worn-boxes .tick { margin-top: 0; }
-@media (max-width: 760px) { .trip-plan { grid-template-columns: 1fr; } .ahead-card { grid-template-columns: 1fr; gap: 10px; } }
+@media (max-width: 760px) { .trip-plan { grid-template-columns: 1fr; } }
 .worn-panel { margin-bottom: 20px; }
 .worn-panel > summary { color: var(--accent); font-weight: 600; cursor: pointer; }
 .worn-panel > form { margin-top: 13px; }

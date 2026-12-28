@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
-{% block title %}{{ trip.title|visible }}的清单{% endblock %}
-{% macro row(item) %}<li><label class="pack-item"><input type="checkbox" name="thing" value="{{ item.thing_id }}"{% if item.thing_id in known or not known %} checked{% endif %}>
-  <span><strong>{{ item.name|visible }}{% if item.take > 1 %} × {{ item.take }}{% endif %}</strong>{% if item.learned %} <span class="record-status">从以前的行程学到</span>{% endif %}<small>{{ item.why|visible }}</small></span></label></li>{% endmacro %}
+{% block title %}{{ trip.title|visible }}的衣柜{% endblock %}
+{% macro row(item, ticked) %}<li><label class="pack-item"><input type="checkbox" name="thing" value="{{ item.thing_id }}"{% if ticked %} checked{% endif %}>
+  <span><strong>{{ item.name|visible }}{% if item.take|default(1) > 1 %} × {{ item.take }}{% endif %}</strong>{% if item.learned %} <span class="record-status">从以前的行程学到</span>{% endif %}<small>{{ (advice.why[item.thing_id] or "AI 没有写理由") if advice and item.thing_id in advice.why else item.why|visible }}</small></span></label></li>{% endmacro %}
 {% macro choice(item) %}<label class="field">{{ item.name|visible }}<select name="thing-{{ item.thing_id }}"><option value="">没带</option>
   {% for key, name in outcomes.items() %}<option value="{{ key }}"{% if known.get(item.thing_id) == key %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>{% endmacro %}
 {% block content %}
 <header class="module-heading">
-  <div><h1>{{ trip.title|visible }}</h1><p>{{ trip.start_date }} 至 {{ trip.end_date }} <span>·</span> {{ days }} 天</p></div>
-  <div class="module-actions"><a class="module-link" href="/travel">旅行</a><a class="module-link" href="/links/{{ trip.thing_id }}">知识图谱</a></div>
+  <div><h1>{{ trip.title|visible }}</h1><p>{{ trip.start_date }} 至 {{ trip.end_date }} <span>·</span> {{ days }} 天{% if activity %} <span>·</span> {{ activity }}{% endif %}</p></div>
+  <div class="module-actions"><a class="module-link" href="/wardrobe">衣柜</a><a class="module-link" href="/travel">旅行</a><a class="module-link" href="/links/{{ trip.thing_id }}">知识图谱</a></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
@@ -16,17 +16,21 @@
 <div class="trip-plan">
 <section class="entry-panel" aria-labelledby="pack">
   <h2 id="pack">带什么</h2>
-  <form class="compact-entry" method="get" action="/ahead/trip/{{ trip.id }}">
+  <form class="compact-entry" method="get" action="/wardrobe/trip/{{ trip.id }}">
     <label class="field">那边最低气温（°C）<input name="low" type="number" step="0.5" min="-60" max="60" value="{{ '%g'|format(low) if low is not none else '' }}"></label>
     <label class="tick"><input type="checkbox" name="rain" value="yes"{% if rain %} checked{% endif %}> 会下雨</label>
     <button class="secondary" type="submit">按天气挑衣服</button></form>
-  {% if low is none %}<p class="muted">LIFE-OS 还不会查天气。不填时，衣服只按天数和场合挑，外套不列。</p>{% endif %}
-  {% if items %}
-  <form method="post" action="/ahead/trip/{{ trip.id }}/packed">{{ csrf_field(request) }}
-    <ul class="pack-list">{% for item in items %}{{ row(item) }}{% endfor %}</ul>
+  {% if low is none %}<p class="muted">LIFE-OS 还不会查天气。{% if activity == "滑雪" %}不填时，按很冷来挑。{% else %}不填时，衣服只按天数和场合挑，外套不列。{% endif %}</p>{% endif %}
+  {% set chosen = owned|selectattr('thing_id', 'in', advice.why)|list if advice else [] %}
+  {% if chosen %}<div class="ai-note"><strong>{{ advice.source|visible }} 帮你整理的</strong>{% if advice.note %}<p>{{ advice.note|visible }}</p>{% endif %}<p class="muted">还没有保存。去掉不要的，再按「就带这些」。</p></div>{% endif %}
+  {% if items or chosen %}
+  <form method="post" action="/wardrobe/trip/{{ trip.id }}/packed">{{ csrf_field(request) }}
+    <ul class="pack-list">{% for item in chosen %}{{ row(item, true) }}{% endfor %}{% for item in items if not chosen or item.thing_id not in advice.why %}{{ row(item, item.thing_id in known or item.every_trip == 1 if known or chosen else true) }}{% endfor %}</ul>
+    {% if chosen %}<p class="muted">没有勾选的，是 LIFE-OS 列出来而 AI 没有选的。</p>{% endif %}
     <button type="submit">就带这些</button>
     {% if known %}<p class="muted">你已经记过带了什么。再按一次，会加上现在勾选的。</p>{% endif %}
   </form>
+  {% if chosen %}<form class="drop-advice" method="post" action="/wardrobe/trip/{{ trip.id }}/dropped">{{ csrf_field(request) }}<button class="small-action" type="submit">不用 AI 的清单</button></form>{% endif %}
   {% else %}<p class="muted">还没有可以列的东西。先在<a href="/wardrobe">衣柜</a>里记几件衣物和随身物品。</p>{% endif %}
 </section>
 <div class="record-stack">
@@ -38,14 +42,14 @@
     {% if not todo and not cards %}<p class="muted">这几天没有到期的提醒或还款。</p>{% endif %}</section>
   {% set learned_items = items|selectattr('learned')|list %}
   {% if learned_items %}<section class="entry-panel" aria-labelledby="teach"><h2 id="teach">学错了？</h2>
-    <ul class="ahead-list">{% for item in learned_items %}<li><span>{{ item.name|visible }}</span><form method="post" action="/ahead/answer">{{ csrf_field(request) }}<input type="hidden" name="rule" value="item"><input type="hidden" name="thing" value="{{ item.thing_id }}"><button class="small-action" name="answer" value="wrong" aria-label="不要再因为习惯列出{{ item.name|visible }}">别再这样猜</button></form></li>{% endfor %}</ul></section>{% endif %}
+    <ul class="advice-list">{% for item in learned_items %}<li><span>{{ item.name|visible }}</span><form method="post" action="/wardrobe/trip/{{ trip.id }}/learned">{{ csrf_field(request) }}<input type="hidden" name="thing" value="{{ item.thing_id }}"><button class="small-action" type="submit" aria-label="不要再因为习惯列出{{ item.name|visible }}">别再这样猜</button></form></li>{% endfor %}</ul></section>{% endif %}
 </div>
 </div>
 {% else %}
 <section class="entry-panel" aria-labelledby="after">
   <h2 id="after">这次带了什么，用上了吗？</h2>
   <p class="muted">下次去同一个地方，或为了同样的目的出门时，会用这些来猜该带什么。</p>
-  {% if owned %}<form class="stack" method="post" action="/ahead/trip/{{ trip.id }}/used">{{ csrf_field(request) }}
+  {% if owned %}<form class="stack" method="post" action="/wardrobe/trip/{{ trip.id }}/used">{{ csrf_field(request) }}
     <div class="entry-grid-fields">{% for item in owned|sort(attribute='name') if item.thing_id in known %}{{ choice(item) }}{% endfor %}</div>
     <details class="optional-fields"{% if not known %} open{% endif %}><summary>其他东西</summary><div class="entry-grid-fields">{% for item in owned if item.thing_id not in known %}{{ choice(item) }}{% endfor %}</div></details>
     <button type="submit">保存</button></form>

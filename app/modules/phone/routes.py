@@ -8,8 +8,9 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from app import accounts
+from app import accounts, db
 from app.auth_routes import allow_attempt
+from app.modules.ahead import repo as ahead
 from app.modules.phone import repo, snapshot
 from app.modules.phone.checks import Refused
 
@@ -102,6 +103,53 @@ def plan(request: Request):
         return accounts.app_error(400, "日历只能看前后一年，每次最多 42 天。",
                                   "The calendar shows one year back and ahead, up to 42 days at a time.", "refused")
     return JSONResponse({"lifeos": 1, "days": snapshot.plan(first, today, length)})
+
+
+@router.get("/v1/advice")
+def advice(request: Request):
+    """What LIFE-OS would tell the owner now, each with the module it belongs to."""
+    with db.transaction(read_only=True) as conn:
+        found = ahead.predictions(conn, date.today())
+    return JSONResponse({"lifeos": 1, "advice": [
+        {"kind": item["rule"], "module": ahead.HOMES[item["rule"]], "title": item["title"], "why": item["why"], "records": item["records"],
+         "trip_id": int(item["page"].rsplit("/", 1)[1]) if item["rule"] == "trip" else None} for item in found]})
+
+
+def _closet(trip_id: int) -> dict | None:
+    with db.transaction(read_only=True) as conn:
+        plan = ahead.trip_list(conn, trip_id, date.today())
+    if plan is None:
+        return None
+    why = {item["thing_id"]: item["why"] for item in plan["items"]}
+    return {"trip_id": trip_id, "title": plan["trip"]["title"], "days": plan["days"], "activity": plan["activity"], "missing": plan["missing"],
+            "things": [{"thing_id": thing["thing_id"], "kind": thing["kind"], "id": thing["id"], "name": thing["name"], "status": thing["status"],
+                        "why": why.get(thing["thing_id"]), "said": plan["known"].get(thing["thing_id"])} for thing in plan["owned"]]}
+
+
+@router.get("/v1/trips/{trip_id:int}/closet")
+def closet(trip_id: int):
+    """The whole closet for one trip, so that the app or its helper can organize it."""
+    found = _closet(trip_id)
+    if found is None:
+        return accounts.app_error(404, "找不到这段行程。", "This trip is not on record any more.", "gone")
+    return JSONResponse({"lifeos": 1, "closet": found})
+
+
+@router.post("/v1/trips/{trip_id:int}/closet")
+async def pack(request: Request, trip_id: int):
+    """Keep what the owner chose to bring."""
+    def save(data):
+        things = data.get("things")
+        if not isinstance(things, list) or len(things) > 500 or not all(isinstance(number, int) and not isinstance(number, bool) for number in things):
+            raise Refused("请重新选择要带的东西。", "Choose what to bring again.")
+        try:
+            with db.transaction() as conn:
+                ahead.set_outcomes(conn, trip_id, {number: "packed" for number in things})
+                ahead.drop_advice(conn, trip_id)
+        except ahead.AheadError:
+            raise Refused("这段行程或其中一样东西已不在记录里。", "This trip or one of these things is not on record any more.", "gone", 404) from None
+        return trip_id
+    return await _answer(request, save)
 
 
 @router.post("/v1/actions")

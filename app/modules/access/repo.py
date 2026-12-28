@@ -1,4 +1,4 @@
-"""Keys for AI assistants (read only) and for devices (add only), granted module by module."""
+"""Keys for AI assistants (read, and suggest when allowed) and for devices (add only), granted module by module."""
 from __future__ import annotations
 
 import hashlib
@@ -13,6 +13,7 @@ HEALTH = "training"
 READABLE = ("cellar", "dining", "travel", "remind", "cards", "signals", "news", "approvals", "pending", "training",
             "wardrobe", "places", "people")
 WRITABLE = ("approvals", "pending", "training")
+SUGGEST = "suggest"  # not a module: an AI may leave a packing list for the owner to decide on
 PREFIX = {"reader": "lifeos_ai_", "writer": "lifeos_dev_"}
 
 
@@ -57,7 +58,7 @@ def set_modules(key_id: int, modules: set[str], *, health_confirmed: bool = Fals
         key = conn.execute("SELECT kind FROM access_keys WHERE id = ?", (key_id,)).fetchone()
         if key is None:
             raise AccessError("这把钥匙已经收回。")
-        if not modules <= set(READABLE if key["kind"] == "reader" else WRITABLE):
+        if not modules <= set((*READABLE, SUGGEST) if key["kind"] == "reader" else WRITABLE):
             raise AccessError("含有不能授权的模块。")
         if key["kind"] == "reader" and HEALTH in modules and not health_confirmed:
             raise AccessError("训练属于健康数据，需要单独勾选确认。")

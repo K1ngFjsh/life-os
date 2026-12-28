@@ -4,7 +4,7 @@
 {% macro module_box(key, name) %}<label><input type="checkbox" name="module" value="{{ name }}"{% if name in key.modules %} checked{% endif %}> {{ labels[name] }}</label>{% endmacro %}
 {% block content %}
 <header class="module-heading">
-  <div><h1>AI 授权</h1><p>AI 只能查，不能改 <span>·</span> 新钥匙默认什么都看不到</p></div>
+  <div><h1>AI 授权</h1><p>AI 不能改你的记录 <span>·</span> 新钥匙默认什么都看不到</p></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
@@ -23,12 +23,15 @@
   {% for key in keys %}
     <article class="entry-panel scan-card">
       <h3>{{ key.name|visible }}</h3>
-      <p class="record-stat">{{ 'AI，只能查' if key.kind == 'reader' else '设备或程序，只能新增' }} <span>·</span> {{ '最近使用 ' ~ key.last_used_at[:10] if key.last_used_at else '还没用过' }}</p>
+      <p class="record-stat">{{ ('AI，能查和提建议' if suggest in key.modules else 'AI，只能查') if key.kind == 'reader' else '设备或程序，只能新增' }} <span>·</span> {{ '最近使用 ' ~ key.last_used_at[:10] if key.last_used_at else '还没用过' }}</p>
       <form class="stack" method="post" action="/access/keys/{{ key.id }}">
         {{ csrf_field(request) }}
         <fieldset><legend>{{ '可以查' if key.kind == 'reader' else '可以新增' }}</legend>
           <div class="module-boxes">{% for name in (readable if key.kind == 'reader' else writable) if key.kind == 'writer' or name != health %}{{ module_box(key, name) }}{% endfor %}</div></fieldset>
         {% if key.kind == 'reader' %}
+        <fieldset><legend>提建议</legend>
+          <div class="module-boxes"><label><input type="checkbox" name="module" value="{{ suggest }}"{% if suggest in key.modules %} checked{% endif %}> 可以帮我整理出门要带的，等我确认</label></div>
+          <p class="muted">还要开放「旅行」和「衣柜」才有用。</p></fieldset>
         <fieldset><legend>健康数据，单独授权</legend>
           <div class="module-boxes">{{ module_box(key, health) }}
           <label><input type="checkbox" name="health_confirmed" value="yes"{% if health in key.modules %} checked{% endif %}> 我同意这个 AI 读取健康数据</label></div></fieldset>
@@ -60,7 +63,7 @@
   <form class="compact-entry" method="post" action="/access/keys">
     {{ csrf_field(request) }}
     <label class="field">名称<input name="name" maxlength="60" required placeholder="例如：我的 AI 助手"></label>
-    <label class="field">用途<select name="kind"><option value="reader">AI，只能查</option><option value="writer">设备或程序，只能新增</option></select></label>
+    <label class="field">用途<select name="kind"><option value="reader">AI</option><option value="writer">设备或程序，只能新增</option></select></label>
     <button type="submit">生成</button>
   </form>
 </section>

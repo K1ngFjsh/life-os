@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from app import db
+from app.modules.ahead import repo as ahead
 from app.modules.cellar import repo as cellar
 from app.modules.pending import repo
 from app.modules.phone import checks, repo as phone
@@ -22,7 +25,9 @@ CLOSET = {"add_" + kind: fields for kind, fields in wardrobe.FIELDS.items()}
 
 def _page(request: Request, error: str = "", status: int = 200):
     locations, _ = cellar.inventory()
-    return render(request, "pending.html", items=repo.open_items(), suggestions=phone.waiting(), sources=SOURCES,
+    with db.transaction(read_only=True) as conn:
+        packing = ahead.advised(conn, date.today())
+    return render(request, "pending.html", packing=packing, items=repo.open_items(), suggestions=phone.waiting(), sources=SOURCES,
                   modules={name: module["label"]["zh"] for name, module in checks.MODULES.items()}, decided=repo.decided(), locations=locations,
                   fields=FIELDS, closet=CLOSET, statuses=STATUS, error=error, status_code=status,
                   message=MESSAGES.get(request.query_params.get("notice")))

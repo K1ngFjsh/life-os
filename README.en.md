@@ -73,13 +73,13 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Available today** · The [module guide](docs/modules.en.md) walks you through adding a New Year countdown in source code, from the first route to a dashboard tile and tests. The [contributing guide](CONTRIBUTING.en.md) explains how to share your changes.
 
-**Connect an AI assistant** · Compatible assistants can query the modules you grant through the Model Context Protocol (MCP), read-only. See [AI access](docs/ai-access.en.md).
+**Connect an AI assistant** · Compatible assistants can query the modules you grant through the Model Context Protocol (MCP). They cannot change your records. See [AI access](docs/ai-access.en.md).
 
 **Use the phone app** · Read and change the seven modules on your phone, and confirm suggestions from photos, speech and an AI. The phone connects through your own HTTPS address. See [the phone app guide](docs/phone-app.en.md).
 
 **Closet and knowledge map** · Record your clothes and the things you bring on trips. Trips, cities, restaurants, reminders and clothes are linked automatically, and you can add links yourself. See [the knowledge map guide](docs/knowledge-map.en.md).
 
-**Thinking ahead (想在前面)** · Finds patterns in your own past records and tells you early which wine is running out, which chore you tend to do late, and what to bring on a trip. A pattern must first guess your past records well before it speaks, and it always lists what it used. See [the guide](docs/ahead.en.md).
+**Thinking ahead (想在前面)** · Add a trip and LIFE-OS asks whether to plan your closet, for example what to bring skiing and what is missing. Wine that is running out and chores you tend to do late are mentioned on their own pages. The AI you allow can read this and prepare a packing list for you to confirm. See [the guide](docs/ahead.en.md).
 
 **On the roadmap**
 

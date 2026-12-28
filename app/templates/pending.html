@@ -4,10 +4,20 @@
 {% block title %}待确认{% endblock %}
 {% block content %}
 <header class="module-heading">
-  <div><h1>待确认</h1><p>{{ items|length + suggestions|length }} 件等你决定 <span>·</span> 你点过才会保存</p></div>
+  <div><h1>待确认</h1><p>{{ items|length + suggestions|length + packing|length }} 件等你决定 <span>·</span> 你点过才会保存</p></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if packing %}
+<section aria-labelledby="packing">
+  <h2 class="section-title" id="packing">AI 整理的衣柜</h2>
+  <div class="scan-grid">{% for item in packing %}
+    <article class="entry-panel scan-card"><h3>{{ item.title|visible }}</h3>
+      <p class="record-stat">{{ item.source|visible }} 挑了 {{ item['items'] }} 样 <span>·</span> {{ item.at[:10] }}</p>
+      <div class="actions"><a class="button" href="/wardrobe/trip/{{ item.trip_id }}">去看看</a></div></article>{% endfor %}
+  </div>
+</section>
+{% endif %}
 <section aria-labelledby="open-items">
   <h2 class="section-title" id="open-items">扫描结果</h2>
   <div class="scan-grid">

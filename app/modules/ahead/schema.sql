@@ -1,4 +1,4 @@
--- 想在前面: what makes records inside one module meet, what was used, and the owner's answers to predictions.
+-- L7 想在前面: what makes records inside one module meet, what was used, and the owner's answers to predictions.
 
 INSERT OR IGNORE INTO link_types VALUES
     ('trait', 'bottle', 'wine_type', '类型是', '有酒'), ('trait', 'bottle', 'producer', '酒庄是', '有酒'),
@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS ahead_answers (
     PRIMARY KEY (rule, thing_id)
 );
 CREATE TABLE IF NOT EXISTS ahead_off (rule TEXT PRIMARY KEY);  -- kinds of prediction the owner has turned off
+
+-- A packing list from an AI. It changes nothing until the owner has looked at it, and goes once they decide.
+CREATE TABLE IF NOT EXISTS pack_advice (
+    trip_id INTEGER PRIMARY KEY REFERENCES trips(id) ON DELETE CASCADE,
+    source  TEXT NOT NULL,                    -- name of the AI's key
+    note    TEXT NOT NULL,
+    items   TEXT NOT NULL,                    -- JSON: what to bring and why, by thing
+    at      TEXT NOT NULL
+);
 
 -- The traits a record has. Each different value becomes one thing, which every record with that value links to.
 CREATE VIEW IF NOT EXISTS record_traits (kind, row_id, trait, module, value) AS

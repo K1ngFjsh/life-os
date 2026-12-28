@@ -4,6 +4,7 @@ A pattern may speak only after it has guessed the later records from the earlier
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from math import ceil
@@ -99,3 +100,42 @@ def _usually(cases: list[bool]) -> bool:
 def warmth(low: float) -> int:
     """The warmth level of a garment (1 to 5) for the lowest temperature. A first guess, not a tested scale."""
     return 5 if low < 3 else 4 if low < 10 else 3 if low < 17 else 2 if low < 23 else 1
+
+
+# 活动: what a trip is for beyond its purpose, read from the words the owner wrote
+
+@dataclass(frozen=True)
+class Activity:
+    name: str
+    said: str                       # words that name it in a trip
+    needs: tuple[tuple[str, str], ...]  # what it usually takes, and the words that find it in the closet
+    cold: bool = False
+
+
+# A short common list, not learned from the owner. Each word is a pattern, so that "ski" is not found in "whisky".
+ACTIVITIES = (
+    Activity("滑雪", r"滑雪|雪场|(?<![a-z])(ski|skiing|snowboard|snowboarding)(?![a-z])", (
+        ("滑雪外套", r"滑雪服|滑雪外套|滑雪衣|雪服|ski (jacket|coat)|snow jacket"),
+        ("滑雪裤", r"滑雪裤|雪裤|ski pants|snow pants"),
+        ("保暖内层", r"保暖内|速干内|thermal|base layer"),
+        ("滑雪手套", r"手套|gloves?|mittens?"),
+        ("雪镜", r"雪镜|护目镜|goggles?"),
+        ("头盔", r"头盔|helmet"),
+        ("厚袜", r"滑雪袜|厚袜|羊毛袜|(ski|wool|thick) socks?")), cold=True),
+    Activity("下水", r"海边|海滩|海岛|游泳|潜水|浮潜|冲浪|(?<![a-z])(beach|swim|swimming|diving|snorkell?ing|surfing)(?![a-z])", (
+        ("泳衣", r"泳衣|泳裤|比基尼|swim(suit|wear| shorts)|bikini"),
+        ("防晒", r"防晒|遮阳|sun ?(screen|block|hat)"),
+        ("拖鞋或凉鞋", r"拖鞋|凉鞋|sandals?|flip.?flops?|slippers?"))),
+    Activity("徒步", r"徒步|登山|爬山|露营|(?<![a-z])(hike|hiking|trek|trekking|camping)(?![a-z])", (
+        ("徒步鞋", r"徒步鞋|登山鞋|hiking (shoes|boots)"),
+        ("防风或防雨外套", r"冲锋衣|防风|雨衣|shell jacket|rain ?(coat|jacket)|windbreaker"),
+        ("双肩包", r"双肩包|背包|backpack|rucksack"))),
+)
+
+
+def activity(text: str) -> Activity | None:
+    return next((item for item in ACTIVITIES if re.search(item.said, text, re.IGNORECASE)), None)
+
+
+def named(pattern: str, name: str) -> bool:
+    return re.search(pattern, name, re.IGNORECASE) is not None

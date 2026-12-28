@@ -4,7 +4,7 @@
 {% block content %}
 <header class="module-heading">
   <div><h1>{{ thing.label|visible }}</h1><p>{{ kinds[thing.kind] }} <span>·</span> {{ links|length }} 条连接</p></div>
-  <div class="module-actions">{% if thing.kind == 'trip' %}<a class="module-link" href="/ahead/trip/{{ thing.row_id }}">出门清单</a>{% endif %}{% if page %}<a class="module-link" href="{{ page }}">打开原记录</a>{% endif %}<a class="module-link" href="/links">返回知识图谱</a></div>
+  <div class="module-actions">{% if thing.kind == 'trip' %}<a class="module-link" href="/wardrobe/trip/{{ thing.row_id }}">整理衣柜</a>{% endif %}{% if page %}<a class="module-link" href="{{ page }}">打开原记录</a>{% endif %}<a class="module-link" href="/links">返回知识图谱</a></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}

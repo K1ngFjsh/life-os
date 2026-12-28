@@ -401,6 +401,23 @@ class ActionTests(PhoneCase):
             self.assertEqual(self.send("GET", "/plan" + query).status_code, 400, query)
         self.assertEqual(self.web.get(API + f"/plan?first={ahead}&days=7").status_code, 401)
 
+    def test_the_closet_of_a_trip_and_what_the_owner_packs(self):
+        coat = self.do("wardrobe.add_garment", name="滑雪外套", category="outer", qty=1, status="ready")
+        trip = self.do("travel.add_trip", title="日本滑雪", start_date=day(20), end_date=day(24), purpose="leisure")
+        advice = self.send("GET", "/advice").json()["advice"]
+        self.assertEqual([(item["kind"], item["module"], item["trip_id"]) for item in advice], [("trip", "wardrobe", trip)])
+        closet = self.send("GET", f"/trips/{trip}/closet").json()["closet"]
+        self.assertEqual((closet["activity"], [(thing["id"], thing["said"]) for thing in closet["things"]]), ("滑雪", [(coat, None)]))
+        thing = closet["things"][0]["thing_id"]
+        for things in (None, "x", [True], ["1"]):
+            self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": things}).status_code, 400)
+        self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [999]}).status_code, 404)
+        self.assertEqual(self.send("GET", "/trips/999/closet").status_code, 404)
+        self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [thing]}).status_code, 200)
+        self.assertEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "packed")
+        self.assertEqual(self.send("GET", "/advice").json()["advice"], [])
+        self.assertEqual(self.web.get(API + "/advice").status_code, 401)
+
     def test_cards(self):
         due = TODAY + timedelta(days=2)
         card = self.do("cards.add_card", name="云帆练习卡", due_day=due.day, last4="7391", bank="纸月银行", remind_days=5)

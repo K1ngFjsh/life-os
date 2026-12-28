@@ -22,7 +22,7 @@ MAX_ENTRY_BYTES = 64 * 1024
 
 def _page(request: Request, error: str = "", status: int = 200, token: str = "", kind: str = ""):
     instance = request.app.state.instance
-    return render(request, "access.html", phones=phone.sessions() if instance.mode == "private" else None, keys=repo.listing(), token=token, token_kind=kind, health=repo.HEALTH,
+    return render(request, "access.html", phones=phone.sessions() if instance.mode == "private" else None, keys=repo.listing(), token=token, token_kind=kind, health=repo.HEALTH, suggest=repo.SUGGEST,
                   readable=repo.READABLE, writable=repo.WRITABLE, error=error, status_code=status,
                   labels={name: source.label for name, source in reader.SOURCES.items()},
                   address=instance.url, message=MESSAGES.get(request.query_params.get("notice")))

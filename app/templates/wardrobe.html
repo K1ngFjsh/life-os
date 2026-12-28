@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "fields.html" import inputs %}
+{% from "advice.html" import advice_cards, advice_settings %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}衣柜{% endblock %}
 {% macro editor(kind, item) %}
@@ -16,6 +17,7 @@
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if not category %}{{ advice_cards(advice, request) }}{% endif %}
 {% if everything and not category %}
 <details class="entry-panel worn-panel"{% if day != today or message == '已记下穿了什么。' %} open{% endif %}><summary>记下{{ '今天' if day == today else day }}穿了什么</summary>
   <form class="compact-entry" method="get" action="/wardrobe"><label class="field">日期<input type="date" name="day" value="{{ day }}" max="{{ today }}"></label><button class="secondary" type="submit">换一天</button></form>
@@ -63,4 +65,5 @@
     <div class="entry-grid-fields">{{ inputs(fields[kind]) }}</div><button type="submit">{{ title }}</button></form>
 </section>
 {% endfor %}
+{{ advice_settings(advice, request) }}
 {% endblock %}

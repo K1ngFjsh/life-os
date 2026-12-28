@@ -11,7 +11,7 @@ MODULES = (
     ("cellar", "酒窖"), ("dining", "餐厅"), ("travel", "旅行"),
     ("remind", "提醒"), ("cards", "信用卡"), ("signals", "投资信号"), ("news", "新闻"),
     ("approvals", "批准记录"), ("pending", "待确认"), ("training", "训练"),
-    ("wardrobe", "衣柜"), ("links", "知识图谱"), ("ahead", "想在前面"),
+    ("wardrobe", "衣柜"), ("links", "知识图谱"),
 )
 templates = Jinja2Templates(directory=ROOT / "templates")
 

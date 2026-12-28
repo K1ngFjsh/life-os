@@ -1,18 +1,23 @@
-"""想在前面: predictions from the owner's own records, worked out each time they are read."""
+"""L7 想在前面: advice from the owner's own records, worked out each time and shown in the module it is about."""
 from __future__ import annotations
 
 import calendar
+import json
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from app.modules.ahead import logic
 from app.modules.links import repo as links
 from app.modules.remind.logic import parse_weekdays
+from app.text import clean_text
 
-RULES = {"runout": "酒快喝完了", "late": "总是晚做的提醒", "trip": "出门清单"}
+RULES = {"runout": "酒快喝完了", "late": "总是晚做的提醒", "trip": "出门前整理衣柜"}
+HOMES = {"runout": "cellar", "late": "remind", "trip": "wardrobe"}  # the module whose page shows it
+READS = {"runout": {"cellar"}, "late": {"remind"}, "trip": {"travel", "wardrobe"}}  # what an AI must be allowed to read
 ANSWERS = {"useful": "有用", "later": "先不用", "wrong": "不对"}
 PAUSE = 7        # days that 先不用 keeps a prediction quiet
-TRIP_SOON = 30   # days before a trip that its list is offered
+TRIP_SOON = 90   # days before a trip that the closet asks about it
+MAX_ADVICE = 100
 OUTCOMES = {"used": "带了，用上了", "unused": "带了，没用上", "forgot": "忘了带", "packed": "带了"}
 STYLES = {"work": ("smart", "formal")}
 WEEKDAYS = "一二三四五六日"
@@ -123,14 +128,22 @@ def _places(conn, trip_thing: int) -> set[int]:
     return cities | {row["id"] for city in cities for row in links.related(conn, city, 0)}
 
 
+def _activity(trip: dict) -> logic.Activity | None:
+    return logic.activity(f"{trip['title']} {trip['notes'] or ''}")
+
+
 def _comparable(conn, trip: dict) -> tuple[str, list[dict]]:
-    """Earlier trips with notes on what was used: to the same place, else for the same purpose, else all of them."""
+    """Earlier trips with notes on what was used: for the same activity, else to the same place, else for the same purpose, else all of them."""
     earlier = [{**dict(row), "said": outcomes(conn, row["thing_id"])} for row in conn.execute(
-        "SELECT r.id, r.title, r.start_date, r.purpose, t.id AS thing_id FROM trips r JOIN things t ON t.kind = 'trip' "
+        "SELECT r.id, r.title, r.notes, r.start_date, r.purpose, t.id AS thing_id FROM trips r JOIN things t ON t.kind = 'trip' "
         "AND t.row_id = CAST(r.id AS TEXT) WHERE r.start_date < ? AND r.id <> ? ORDER BY r.start_date, r.id", (trip["start_date"], trip["id"]))]
     earlier = [item for item in earlier if set(item["said"].values()) & {"used", "unused", "forgot"}]
     here = _places(conn, trip["thing_id"])
     enough = logic.BEFORE + logic.TESTS
+    doing = _activity(trip)
+    same_activity = [item for item in earlier if doing and _activity(item) == doing]
+    if len(same_activity) >= enough:
+        return f"以前去{doing.name}", same_activity
     same_place = [item for item in earlier if here & _places(conn, item["thing_id"])]
     if len(same_place) >= enough:
         return "去同一个地方", same_place
@@ -189,8 +202,22 @@ def trip_list(conn, trip_id: int, today: date, low: float | None = None, rain: b
             why = f"{learned['words']}，{learned['of']} 次里有 {learned['times']} 次用得上" + (f"；{why}" if why else "")
         items[thing["thing_id"]] = {**thing, "take": qty, "why": why, "learned": learned}
 
+    doing = _activity(trip)
+    absent = []
+    for need, words in doing.needs if doing else ():
+        fits = [thing for thing in owned.values() if logic.named(words, thing["name"])]
+        ready = [thing for thing in fits if thing["status"] == "ready"]
+        if ready:
+            take(max(ready, key=lambda thing: (thing["thing_id"] in needed, thing["times"])), 1, f"{doing.name}常用：{need}")
+        elif fits:
+            missing.append(f"{doing.name}要用的「{fits[0]['name']}」在洗或借出")
+        else:
+            absent.append(need)
+    if absent:
+        missing.append(f"{doing.name}常用的，衣柜里没找到：{'、'.join(absent)}。可能要买或租，也可能只是还没记")
+
     # Clothes: first what was needed before, then what is worn most, then what is worn together with what is already chosen.
-    level = None if low is None else logic.warmth(low)
+    level = logic.warmth(low) if low is not None else 5 if doing and doing.cold else None
     together: dict[int, int] = defaultdict(int)
 
     def pick(category: str, need: int, why: str, warm: tuple = (), style: tuple = (), wet: bool = False) -> None:
@@ -213,10 +240,10 @@ def trip_list(conn, trip_id: int, today: date, low: float | None = None, rain: b
 
     if any(thing["kind"] == "garment" for thing in owned.values()):
         style = STYLES.get(trip["purpose"], ())
-        pick("top", min(days, 7), f"上衣：{days} 天，每天一件" if days <= 7 else "上衣：先备 7 天，中间洗一次", warm=(level - 1, level) if level else (), style=style)
+        pick("top", min(days, 7), f"上衣：{days} 天，每天一件" if days <= 7 else "上衣：先备 7 天，中间洗一次", warm=(level - 1, level) if low is not None else (), style=style)
         pick("bottom", (min(days, 7) + 1) // 2, "下装：两天换一条", style=style)
-        if level and level > 1:
-            pick("outer", 1, f"外套：最低 {low:g}°C", warm=(level, level + 1))
+        if level and level > 1 and not any(item.get("category") == "outer" for item in items.values()):
+            pick("outer", 1, f"外套：{doing.name}，按很冷来挑" if low is None else f"外套：最低 {low:g}°C", warm=(level, level + 1))
         pick("shoes", 1, "鞋子：一双", style=style)
         if any(thing["category"] == "underwear" for thing in owned.values()):
             pick("underwear", min(days, 7), "内衣：每天一套")
@@ -243,7 +270,7 @@ def trip_list(conn, trip_id: int, today: date, low: float | None = None, rain: b
 
     known = outcomes(conn, trip["thing_id"])
     order = {"garment": 0, "belonging": 1}
-    return {"trip": trip, "days": days, "items": sorted(items.values(), key=lambda item: order[item["kind"]]), "missing": missing,
+    return {"trip": trip, "days": days, "activity": doing and doing.name, "advice": pack_advice(conn, trip_id), "items": sorted(items.values(), key=lambda item: order[item["kind"]]), "missing": missing,
             "left_out": [thing["name"] for number, thing in owned.items() if number in idle and number not in items], "known": known, "owned": list(owned.values()), "todo": _todo(conn, trip, today),
             "cards": _cards_due(conn, first, last), "learned": len([item for item in items.values() if item["learned"]])}
 
@@ -271,20 +298,75 @@ def _cards_due(conn, first: date, last: date) -> list[dict]:
 
 
 def _next_trips(conn, today: date) -> list[dict]:
+    """Trips whose closet is still to be planned. A trip that has a packed list needs no more asking."""
     found = []
     for row in conn.execute("SELECT id FROM trips WHERE start_date > ? AND start_date <= ? ORDER BY start_date, id",
                             (today.isoformat(), (today + timedelta(days=TRIP_SOON)).isoformat())).fetchall():
         plan = trip_list(conn, row["id"], today)
-        if not plan["items"]:
+        if plan["known"]:
             continue
-        learned = [item for item in plan["items"] if item["learned"]]
-        ahead = (date.fromisoformat(plan["trip"]["start_date"]) - today).days
-        found.append(_found(
-            "trip", plan["trip"]["thing_id"], f"「{plan['trip']['title']}」{ahead} 天后出发，先看看带什么",
-            f"按你以前的行程，用得上：{'、'.join(item['name'] for item in learned)}。" if learned
-            else "你还没有记下足够多的行程，所以这张清单只按天数、每次都带和忘带过的东西来列。", None,
-            [f"{item['name']} · {item['why']}" for item in plan["items"]], f"/ahead/trip/{row['id']}"))
+        away = (date.fromisoformat(plan["trip"]["start_date"]) - today).days
+        found.append(_found("trip", plan["trip"]["thing_id"], f"「{plan['trip']['title']}」{away} 天后出发，先整理衣柜？", _in_short(plan), None,
+                            [f"{item['name']} · {item['why']}" for item in plan["items"]] + plan["missing"], f"/wardrobe/trip/{row['id']}"))
     return found
+
+
+def _in_short(plan: dict) -> str:
+    """One line on what the closet has for a trip."""
+    if plan["advice"]:
+        return f"{plan['advice']['source']} 已经帮你整理了一份，等你看过再定。"
+    head = f"{plan['days']} 天" + (f"，{plan['activity']}" if plan["activity"] else "")
+    names = [item["name"] for item in sorted(plan["items"], key=lambda item: ((plan["activity"] or "\0") not in item["why"], not item["learned"]))]
+    if not names:
+        return f"{head}。衣柜里还没有能列出来的东西。"
+    return f"{head}。衣柜里可以带：{'、'.join(names[:4])}{'等' if len(names) > 4 else ''}，共 {len(names)} 样" + (f"；有 {len(plan['missing'])} 处要留意。" if plan["missing"] else "。")
+
+
+def prompt(conn, trip_id: int, today: date) -> dict | None:
+    """What pops up right after a trip is added."""
+    plan = trip_list(conn, trip_id, today)
+    if plan is None or plan["trip"]["start_date"] <= today.isoformat() or plan["known"]:
+        return None
+    return {"title": plan["trip"]["title"], "activity": plan["activity"], "why": _in_short(plan), "page": f"/wardrobe/trip/{trip_id}"}
+
+
+# A packing list from an AI
+
+def pack_advice(conn, trip_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM pack_advice WHERE trip_id = ?", (trip_id,)).fetchone()
+    return {**dict(row), "why": {item["thing_id"]: item["why"] for item in json.loads(row["items"])}} if row else None
+
+
+def advised(conn, today: date) -> list[dict]:
+    """Lists from an AI that wait for the owner."""
+    return [dict(row) for row in conn.execute("SELECT p.trip_id, p.source, p.at, json_array_length(p.items) AS items, r.title FROM pack_advice p "
+                                              "JOIN trips r ON r.id = p.trip_id WHERE r.start_date > ? ORDER BY p.at, p.trip_id", (today.isoformat(),))]
+
+
+def suggest_packing(conn, trip_id: int, items, note, source: str, today: date) -> int:
+    """Keep an AI's list for the owner to look at. A newer one for the same trip takes its place."""
+    trip = _trip(conn, trip_id)
+    if trip is None or trip["start_date"] <= today.isoformat():
+        raise AheadError("找不到这段行程，或已经出发。")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_ADVICE or not isinstance(note, str) or len(note) > 500:
+        raise AheadError(f"请给 1 至 {MAX_ADVICE} 样东西，说明最多 500 个字符。")
+    known, chosen = {f"{thing['kind']}-{thing['id']}": number for number, thing in _things(conn).items()}, {}
+    for item in items:
+        if not isinstance(item, dict) or not set(item) <= {"id", "why"} or not isinstance(item.get("id"), str) or item["id"] not in known:
+            raise AheadError("清单里有衣柜没有的东西。请使用 trip_closet 给出的 id。")
+        why = item.get("why", "")
+        if not isinstance(why, str) or len(why) > 200:
+            raise AheadError("每样东西的理由最多 200 个字符。")
+        chosen[known[item["id"]]] = clean_text(why) or ""
+    conn.execute("INSERT INTO pack_advice (trip_id, source, note, items, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (trip_id) DO UPDATE SET "
+                 "source = excluded.source, note = excluded.note, items = excluded.items, at = excluded.at",
+                 (trip_id, source, clean_text(note) or "", json.dumps([{"thing_id": number, "why": why} for number, why in chosen.items()], ensure_ascii=False),
+                  datetime.now(timezone.utc).isoformat(timespec="seconds")))
+    return len(chosen)
+
+
+def drop_advice(conn, trip_id: int) -> None:
+    conn.execute("DELETE FROM pack_advice WHERE trip_id = ?", (trip_id,))
 
 
 # What the owner sees and answers
@@ -293,13 +375,13 @@ def off(conn) -> set[str]:
     return {row["rule"] for row in conn.execute("SELECT rule FROM ahead_off")}
 
 
-def predictions(conn, today: date) -> list[dict]:
+def predictions(conn, today: date, only: tuple = ("trip", "runout", "late")) -> list[dict]:
     """Everything worth saying now, leaving out what the owner turned off, put aside or called wrong."""
     closed = off(conn)
     answers = {(row["rule"], row["thing_id"]): row for row in conn.execute("SELECT * FROM ahead_answers")}
     found = []
     for rule, find in (("trip", _next_trips), ("runout", _runout), ("late", _late)):
-        for item in find(conn, today) if rule not in closed else ():
+        for item in find(conn, today) if rule in only and rule not in closed else ():
             given = answers.get((rule, item["thing_id"]))
             quiet = given and (given["answer"] == "wrong" or given["answer"] == "later"
                                and today < date.fromisoformat(given["day"]) + timedelta(days=PAUSE))
@@ -313,6 +395,13 @@ def answered(conn) -> list[dict]:
     return [dict(row) for row in conn.execute("SELECT * FROM ahead_answers WHERE answer = 'wrong' ORDER BY day DESC, title")]
 
 
+def for_page(conn, module: str, today: date) -> dict:
+    """The advice that belongs on one module's page, with what the owner stopped there."""
+    rule = next(rule for rule, home in HOMES.items() if home == module)
+    return {"rule": rule, "name": RULES[rule], "found": predictions(conn, today, (rule,)), "off": rule in off(conn),
+            "stopped": [item for item in answered(conn) if item["rule"] == rule or rule == "trip" and item["rule"] == "item"], "answers": ANSWERS}
+
+
 def answer(conn, rule: str, thing_id: int, given: str, today: date) -> None:
     if given not in ANSWERS:
         raise AheadError("请选择有用、先不用或不对。")
@@ -320,7 +409,7 @@ def answer(conn, rule: str, thing_id: int, given: str, today: date) -> None:
         thing = links.get(conn, thing_id)
         title = f"出门清单里的「{thing['label']}」" if thing and thing["kind"] in ("garment", "belonging") else None
     else:
-        title = next((item["title"] for item in predictions(conn, today) if (item["rule"], item["thing_id"]) == (rule, thing_id)), None)
+        title = next((item["title"] for item in predictions(conn, today, (rule,)) if (item["rule"], item["thing_id"]) == (rule, thing_id)), None)
     if title is None:
         raise AheadError("这条建议已经不在了。")
     conn.execute("INSERT INTO ahead_answers (rule, thing_id, answer, title, day) VALUES (?, ?, ?, ?, ?) ON CONFLICT (rule, thing_id) "

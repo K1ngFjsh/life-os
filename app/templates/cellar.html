@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "advice.html" import advice_cards, advice_settings %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}酒窖{% endblock %}
 {% block content %}
@@ -7,6 +8,7 @@
   <div class="module-actions"><a class="module-link" href="#locations-form">新建仓位</a><a class="button" href="#bottle-form">酒款入库</a></div>
 </header>
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if not selected %}{{ advice_cards(advice, request) }}{% endif %}
 <nav class="filter-pills" aria-label="按仓位筛选">
   <a href="/cellar?group={{ dimension }}"{% if not selected %} aria-current="true"{% endif %}>全部仓位</a>
   {% for location in locations %}<a href="/cellar?group={{ dimension }}&amp;location={{ location.id }}"{% if selected == location.id|string %} aria-current="true"{% endif %}>{{ location.name }}</a>{% endfor %}
@@ -78,4 +80,5 @@
     {% else %}<p class="muted">先新建一个仓位，就可以登记酒款。</p>{% endif %}
   </section>
 </div>
+{{ advice_settings(advice, request) }}
 {% endblock %}

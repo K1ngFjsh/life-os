@@ -25,7 +25,6 @@
 [data-module="training"] { --accent: #1f6a6a; --tint: #e2efee; }
 [data-module="wardrobe"] { --accent: #8a3f6e; --tint: #f4e6ef; }
 [data-module="links"] { --accent: #3f4fa0; --tint: #e8eaf6; }
-[data-module="ahead"] { --accent: #7a6212; --tint: #f3eed9; }
 [data-module="access"] { --accent: #44506b; --tint: #e8ebf2; }
 
 * { box-sizing: border-box; }
