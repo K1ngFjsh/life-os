@@ -27,7 +27,7 @@ def main() -> int:
             for source in (root / name).rglob("*"):
                 if source.is_symlink():
                     raise RuntimeError(f"Unexpected symlink in {name}")
-                if source.is_file() and source.suffix in {".py", ".sql"}:
+                if source.is_file() and source.suffix in {".py", ".sql", ".json"}:
                     target = copy / source.relative_to(root)
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(source, target)
