@@ -145,7 +145,10 @@ async def pack(request: Request, trip_id: int):
             raise Refused("请重新选择要带的东西。", "Choose what to bring again.")
         try:
             with db.transaction() as conn:
-                ahead.set_outcomes(conn, trip_id, {**dict.fromkeys(left, ""), **dict.fromkeys(things, "packed")})  # Left at home after all.
+                said = {**dict.fromkeys(left, ""), **dict.fromkeys(things, "packed")}  # Left at home after all.
+                known = (ahead.trip_list(conn, trip_id, date.today()) or {"known": {}})["known"]
+                # What the owner said after the trip (used, not used, missed) is worth more than the list, so it stays.
+                ahead.set_outcomes(conn, trip_id, {thing: word for thing, word in said.items() if known.get(thing) in (None, "", "packed")})
                 ahead.drop_advice(conn, trip_id)
         except ahead.AheadError:
             raise Refused("这段行程或其中一样东西已不在记录里。", "This trip or one of these things is not on record any more.", "gone", 404) from None

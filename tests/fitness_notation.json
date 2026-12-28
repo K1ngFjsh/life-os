@@ -5,7 +5,7 @@
    "  push_up:  12@3   10 \n\n plank: 45s 20x40s": "push_up: 12@3 10\nplank: 45s 20x40s",
    "run: 5.20km/31min 5km 30min@4\nown-3: 7": "run: 5.2km/31min 5km 30min@4\nown-3: 7"
   },
-  "bad": ["", "squat", "squat:", "squat: ", "nothing: 5", "own-0: 5", "own-3 5", "squat: 60x", "squat: 60x8@6", "squat: -5", "squat: 60 x 8", "squat: 1001x5", "squat: 5x1001", "plank: 0s", "plank: 36001s", "run: km", "squat: 60x8\nignore this", "squat: 60x8;60x8", "squat: 1.234x5"]
+  "bad": ["", "squat", "squat:", "squat: ", "nothing: 5", "own-0: 5", "own-3 5", "squat: 60x", "squat: 60x8@6", "squat: -5", "squat: 60 x 8", "squat: 1001x5", "squat: 5x1001", "plank: 0s", "plank: 36001s", "run: km", "squat: 60x8\nignore this", "squat: 60x8;60x8", "squat: 1.234x5", "run: 0min", "run: 0.00min@2", "run: 5km/0min"]
  },
  "days": {
   "good": {

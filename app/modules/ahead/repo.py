@@ -293,6 +293,8 @@ def _cards_due(conn, first: date, last: date) -> list[dict]:
             if first <= due <= last and not conn.execute("SELECT 1 FROM card_payments WHERE card_id = ? AND due_date = ?",
                                                          (card["id"], due.isoformat())).fetchone():
                 found.append({"name": card["name"], "due": due.isoformat()})
+            if month.year == date.max.year and month.month == 12:
+                break
             month = (month + timedelta(days=31)).replace(day=1)
     return found
 

@@ -228,6 +228,17 @@ def _wear(conn, args, old, today):
                  (args["date"], args["id"]))
 
 
+def _delete_garment(conn, args, old, today):
+    days = [row[0] for row in conn.execute("SELECT day FROM worn WHERE garment_id = ? ORDER BY day", (args["id"],))]
+    wardrobe.delete("garments", args["id"])
+    return args["id"], {**old, "worn_days": days}  # The days go with the garment, so the history keeps them.
+
+
+def _set_weight(conn, args, old, today):
+    before = conn.execute("SELECT id, day AS date, weight_kg FROM fitness_weights WHERE day = ?", (args["date"],)).fetchone()
+    return fitness.set_weight(conn, args["date"], args["weight_kg"]), dict(before) if before else None
+
+
 def _fitness(change, table: str):
     """One change in 训练, with the reason in both languages when it cannot be made."""
     def run(conn, args, old, today):
@@ -293,14 +304,14 @@ HANDLERS = {
     "news.delete_item": lambda conn, args, old, today: news.delete_item(args["id"]),
     "wardrobe.add_garment": lambda conn, args, old, today: (wardrobe.create("garments", args), None),
     "wardrobe.edit_garment": lambda conn, args, old, today: wardrobe.edit("garments", args["id"], _changes(args)),
-    "wardrobe.delete_garment": lambda conn, args, old, today: wardrobe.delete("garments", args["id"]),
+    "wardrobe.delete_garment": _delete_garment,
     "wardrobe.add_belonging": lambda conn, args, old, today: (wardrobe.create("belongings", args), None),
     "wardrobe.edit_belonging": lambda conn, args, old, today: wardrobe.edit("belongings", args["id"], _changes(args)),
     "wardrobe.delete_belonging": lambda conn, args, old, today: wardrobe.delete("belongings", args["id"]),
     "wardrobe.wear": _wear,
     **{f"training.{word}_{name}": _fitness(change, table) for word, change in (("add", fitness.create), ("edit", fitness.edit), ("delete", fitness.delete))
        for name, table in (("plan", "fitness_plans"), ("workout", "fitness_workouts"), ("exercise", "fitness_exercises"))},
-    "training.set_weight": lambda conn, args, old, today: (fitness.set_weight(conn, args["date"], args["weight_kg"]), None),
+    "training.set_weight": _set_weight,
     "training.delete_weight": lambda conn, args, old, today: fitness.delete(conn, "fitness_weights", args["id"]),
 }
 

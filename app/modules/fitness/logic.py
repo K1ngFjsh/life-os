@@ -69,10 +69,10 @@ def _set(text: str) -> Set | None:
         return None
     number = lambda name: float(match[name]) if match[name] else None
     count, timed = int(match["count"]) if match["count"] else None, bool(match["s"])
-    made = Set(number("kg"), None if timed else count, count if timed else None, number("km"), number("min") or number("with"),
+    made = Set(number("kg"), None if timed else count, count if timed else None, number("km"), number("min" if match["min"] else "with"),
                int(match["left"]) if match["left"] else None, bool(match["warm"]))
     fits = ((made.kg or 0) <= 1000 and (made.reps or 0) <= 1000 and (made.seconds or 0) <= 36000 and (made.km or 0) <= 1000
-            and (made.minutes or 0) <= 1440 and made.seconds != 0)
+            and (made.minutes or 0) <= 1440 and made.seconds != 0 and made.minutes != 0)
     return made if fits else None
 
 

@@ -47,6 +47,8 @@ def trip(request: Request, title: str = Form(""), start_date: str = Form(""), en
         return page(request, "请选择有效的出发和结束日期。", 400)
     if end < start:
         return page(request, "结束日期不能早于出发日期。", 400)
+    if end.year > 2200:
+        return page(request, "请检查年份。", 400)
     if purpose not in PURPOSES:
         return page(request, "请选择行程的目的。", 400)
     trip_id = repo.create_trip({"title": title, "start_date": start.isoformat(), "end_date": end.isoformat(), "purpose": purpose})

@@ -61,7 +61,7 @@ On your computer, open **AI 授权** (AI access), find **登录了应用的手�
 
 ## Change history
 
-Every change made from the phone leaves a record, including what was there before. Deleted content therefore stays in the database and in later backups. Of the web pages, only changes to the closet are in this history.
+Every change made from the phone leaves a record, including what was there before. What to bring on a trip is the exception: only the current list is kept. Deleted content therefore stays in the database and in later backups. Of the web pages, only changes to the closet are in this history.
 
 A change and its record are written together. After a power cut or a lost connection you have both or neither. If the phone sends the same request again, it is not applied twice.
 

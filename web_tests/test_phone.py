@@ -554,6 +554,45 @@ class ActionTests(PhoneCase):
         self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [], "left": [thing]}).status_code, 200)
         self.assertNotEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "packed")
         self.assertEqual(self.web.get(API + "/advice").status_code, 401)
+        self.send("POST", f"/trips/{trip}/closet", {"things": [thing]})
+        self.sql("UPDATE links SET rel = 'used' WHERE rel = 'packed'")  # Said by the owner after the trip.
+        for body in ({"things": [thing]}, {"things": [], "left": [thing]}):
+            self.assertEqual(self.send("POST", f"/trips/{trip}/closet", body).status_code, 200)
+            self.assertEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "used")
+
+    def test_a_training_number_is_never_used_again(self):
+        for name, args in (("workout", {"date": day(0), "sets": "squat: 60x8"}), ("plan", {"name": "甲", "days": "# A\nsquat 3x5"})):
+            first = self.do(f"training.add_{name}", **args)
+            self.propose({"client_id": name, "module": "training", "action": f"delete_{name}", "args": {"id": first}})
+            self.do(f"training.delete_{name}", id=first)
+            second = self.do(f"training.add_{name}", **args)
+            self.assertNotEqual(first, second)
+            waiting = next(item["id"] for item in self.inbox["open"] if item["action"] == f"delete_{name}")
+            self.assertEqual(self.send("POST", f"/inbox/{waiting}/confirm", {"args": {"id": first}}).status_code, 404)
+        first = self.do("training.set_weight", date=day(0), weight_kg=70.4)
+        self.do("training.set_weight", date=day(0), weight_kg=50)
+        self.assertEqual(json.loads(self.sql("SELECT before FROM phone_changes ORDER BY id DESC LIMIT 1")[0][0])["weight_kg"], 70.4)
+        self.do("training.delete_weight", id=first)
+        self.assertNotEqual(self.do("training.set_weight", date=day(0), weight_kg=70), first)
+
+    def test_a_deleted_garment_leaves_its_days_in_the_history(self):
+        shirt = self.do("wardrobe.add_garment", name="云纹白衬衫", category="top", qty=1)
+        self.do("wardrobe.wear", id=shirt, date=day(-3), worn=True)
+        self.do("wardrobe.delete_garment", id=shirt)
+        self.assertEqual(json.loads(self.sql("SELECT before FROM phone_changes ORDER BY id DESC LIMIT 1")[0][0])["worn_days"], [day(-3)])
+
+    def test_huge_numbers_and_far_years_are_refused(self):
+        self.do("cards.add_card", name="虚构卡", due_day=5)
+        self.refuse("travel.add_trip", "结束", title="很久", start_date=day(3), end_date="9999-12-31", purpose="leisure")
+        self.refuse("cellar.add_location", "", name=int("9" * 400))
+        for huge in (10**19, int("9" * 400)):
+            self.assertEqual(self.propose({"module": "training", "action": "delete_workout", "args": {"id": huge}}).status_code, 400)
+        self.refuse("training.add_workout", "", date=day(0), sets="squat: 100x5\nrun: 0min")
+        self.web_login()
+        self.assertEqual(self.form("/travel", "/travel/trips", title="很久", start_date=day(3), end_date="9999-12-31").status_code, 400)
+        self.sql("INSERT INTO trips (title, start_date, end_date, purpose, created_at) VALUES ('旧的', ?, '9999-12-31', 'leisure', '')", day(3))
+        for path in ("/", "/pending", "/wardrobe", "/travel"):
+            self.assertEqual(self.web.get(path).status_code, 200, path)
 
     def test_what_was_worn(self):
         shirt = self.do("wardrobe.add_garment", name="云纹白衬衫", category="top", qty=1)

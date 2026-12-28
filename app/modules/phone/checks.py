@@ -31,16 +31,18 @@ class Refused(ValueError):
 
 
 def _number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    # Sizes first: math.isfinite fails on a whole number too long for a float, and SQLite on one above 64 bits.
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and -MAX_ID <= value <= MAX_ID
 
 
 def _day(value) -> date | None:
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
         return None
     try:
-        return date.fromisoformat(value)
+        day = date.fromisoformat(value)
     except ValueError:
         return None
+    return day if day.year <= 2200 else None  # Later years break sums with dates.
 
 
 def _value(field: dict, value, today: date):
@@ -176,7 +178,7 @@ def check_proposal(item) -> dict:
     for value in args.values():
         if not (value is None or isinstance(value, bool) or _number(value)
                 or isinstance(value, str) and len(value) <= MAX_TEXT
-                or isinstance(value, list) and len(value) <= 12 and all(type(day) is int for day in value)):
+                or isinstance(value, list) and len(value) <= 12 and all(type(day) is int and _number(day) for day in value)):
             raise Refused("建议里有内容太长或格式不对。", "Something in this suggestion is too long or not valid. Shorten or correct it.")
     _no_card_number(item["module"], note, *args.values())
     if (not isinstance(item["client_id"], str) or not 1 <= len(item["client_id"]) <= 200
