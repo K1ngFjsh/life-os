@@ -2,7 +2,7 @@
 
 [简体中文](phone-app.md) | English · [Home](../README.en.md)
 
-The phone app can read and change the seven starter modules. It can also put suggestions from photos, speech and an AI into **待确认** (To confirm). A suggestion is stored in a module only after you confirm it on the phone.
+The phone app can read and change the seven starter modules, the closet and training. It can also put suggestions from photos, speech and an AI into **待确认** (To confirm). A suggestion is stored in a module only after you confirm it on the phone.
 
 ## Sign in
 
@@ -10,7 +10,7 @@ The phone app can read and change the seven starter modules. It can also put sug
 2. In the app, enter the HTTPS address of your LIFE-OS, your username and your password.
 3. The phone then keeps a key of its own. LIFE-OS stores only its digest. After 60 days without a connection you sign in again.
 
-This key can read and change all seven modules, so never give it to an AI. AI assistants use a different kind of key. See [AI access](ai-access.en.md).
+This key can read and change all of these modules, health data such as training included, so never give it to an AI. AI assistants use a different kind of key. See [AI access](ai-access.en.md).
 
 ## Let the phone reach this computer
 
@@ -65,16 +65,16 @@ Every change made from the phone leaves a record, including what was there befor
 
 A change and its record are written together. After a power cut or a lost connection you have both or neither. If the phone sends the same request again, it is not applied twice.
 
-## Upgrade older data to format 5
+## Upgrade older data to format 6
 
-The phone app, the closet and the knowledge map need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
+The phone app, the closet, the knowledge map and training plans need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04
-uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-4
-uv run --locked python -m app.server serve --data-dir ../life-os-format-4 --port 8001
+uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-6
+uv run --locked python -m app.server serve --data-dir ../life-os-format-6 --port 8001
 ```
 
-Formats 1 to 4 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
+Formats 1 to 5 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
 
-**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 5.
+**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 6.

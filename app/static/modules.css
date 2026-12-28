@@ -290,3 +290,5 @@
 .worn-panel { margin-bottom: 20px; }
 .worn-panel > summary { color: var(--accent); font-weight: 600; cursor: pointer; }
 .worn-panel > form { margin-top: 13px; }
+
+progress { accent-color: #1f6a6a; }

@@ -550,6 +550,9 @@ class ActionTests(PhoneCase):
         self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [thing]}).status_code, 200)
         self.assertEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "packed")
         self.assertEqual(self.send("GET", "/advice").json()["advice"], [])
+        self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [], "left": ["1"]}).status_code, 400)
+        self.assertEqual(self.send("POST", f"/trips/{trip}/closet", {"things": [], "left": [thing]}).status_code, 200)
+        self.assertNotEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "packed")
         self.assertEqual(self.web.get(API + "/advice").status_code, 401)
 
     def test_what_was_worn(self):

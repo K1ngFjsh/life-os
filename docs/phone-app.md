@@ -2,7 +2,7 @@
 
 简体中文 | [English](phone-app.en.md) · [返回首页](../README.md)
 
-手机应用能查看和修改七个基础模块，也能把拍照、语音和 AI 的建议放进「待确认」。建议不会自己存进模块，你在手机上确认后才会保存。
+手机应用能查看和修改七个基础模块、衣柜和训练，也能把拍照、语音和 AI 的建议放进「待确认」。建议不会自己存进模块，你在手机上确认后才会保存。
 
 ## 登录
 
@@ -10,7 +10,7 @@
 2. 在应用里填写 LIFE-OS 的 HTTPS 地址、你的用户名和密码。
 3. 登录后，手机保存一把单独的钥匙，LIFE-OS 只保存它的摘要。连续 60 天没有连接，就要重新登录。
 
-这把钥匙能读写全部七个模块，所以不要交给 AI。AI 查询用的是另一种钥匙，见[让 AI 查询](ai-access.md)。
+这把钥匙能读写全部这些模块，包括训练这样的健康数据，所以不要交给 AI。AI 查询用的是另一种钥匙，见[让 AI 查询](ai-access.md)。
 
 ## 让手机连到这台电脑
 
@@ -65,16 +65,16 @@ TZ=Asia/Hong_Kong uv run --locked python -m app.server serve --data-dir ../life-
 
 一次改动和它的记录同时写入。中途断电或断网时，要么两者都有，要么都没有。手机重发同一个请求，不会改两次。
 
-## 升级旧数据到格式 5
+## 升级旧数据到格式 6
 
-手机应用、衣柜和知识图谱需要新的数据格式。旧目录不会被改动，升级发生在恢复出来的新目录里。先停止旧服务，再运行：
+手机应用、衣柜、知识图谱和训练计划需要新的数据格式。旧目录不会被改动，升级发生在恢复出来的新目录里。先停止旧服务，再运行：
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04
-uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-4
-uv run --locked python -m app.server serve --data-dir ../life-os-format-4 --port 8001
+uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-6
+uv run --locked python -m app.server serve --data-dir ../life-os-format-6 --port 8001
 ```
 
-格式 1 至 4 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
+格式 1 至 5 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
 
-**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开格式 5。
+**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开格式 6。
