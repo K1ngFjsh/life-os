@@ -1,10 +1,10 @@
-import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import db
+from app.engine import sqlite3
 
 
 ROOT = Path(__file__).resolve().parents[1]

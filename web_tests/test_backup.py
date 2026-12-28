@@ -5,7 +5,6 @@ import secrets
 import shutil
 import subprocess
 import sys
-import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -13,7 +12,8 @@ from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
-from app import accounts, backup, db
+from app import accounts, backup, db, vault
+from app.engine import sqlite3
 from app.demo_data import seed_demo
 from app.instance import InstanceError, open_instance
 from app.main import create_app
@@ -51,7 +51,7 @@ class BackupTests(unittest.TestCase):
         self.claim()
         original = self.enterContext(TestClient(create_app(self.instance), base_url=self.instance.url))
         self.login(original, self.instance)
-        with closing(sqlite3.connect(self.instance.database)) as writer:
+        with closing(db.connect(self.instance.database)) as writer:
             writer.execute("PRAGMA journal_mode=WAL")
             writer.execute("PRAGMA wal_autocheckpoint=0")
             with writer:
@@ -62,18 +62,19 @@ class BackupTests(unittest.TestCase):
             before = {name: writer.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in TABLES}
             self.assertTrue(all(before.values()))
             writer.execute("UPDATE news_items SET summary='uncommitted revision' WHERE id=?", (nid,))
-            backup.save(self.source, self.archive)
+            backup.save(self.source, self.archive, self.password)
             writer.rollback()
             with writer:
                 writer.execute("UPDATE news_items SET summary='later committed revision' WHERE id=?", (nid,))
-            backup.restore(self.archive, self.target)
+            backup.restore(self.archive, self.target, self.password)
             self.assertEqual(writer.execute("SELECT summary FROM news_items WHERE id=?", (nid,)).fetchone()[0],
                              "later committed revision")
         restored = open_instance(self.target, "private")
         self.assertNotEqual(restored.identifier, self.instance.identifier)
         self.assertNotEqual(restored.csrf_key, self.instance.csrf_key)
         self.assertFalse(restored.claim_file.exists())
-        with closing(sqlite3.connect(restored.database)) as conn:
+        self.assertTrue(accounts.check_password(restored, "fictional-owner", self.password))
+        with closing(db.connect(restored.database)) as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM instance_sessions").fetchone()[0], 0)
             self.assertEqual(before, {
                 name: conn.execute(f"SELECT * FROM {name} ORDER BY rowid").fetchall() for name in TABLES
@@ -86,44 +87,45 @@ class BackupTests(unittest.TestCase):
 
     def test_excludes_unclaimed_or_demo_instances_and_existing_destinations(self):
         with self.assertRaises(InstanceError):
-            backup.save(self.source, self.archive)
+            backup.save(self.source, self.archive, self.password)
         self.assertFalse(self.archive.exists())
         demo = self.root / "demo"
         open_instance(demo, "demo")
         with self.assertRaises(InstanceError):
-            backup.save(demo, self.archive)
+            backup.save(demo, self.archive, self.password)
         self.assertFalse(self.archive.exists())
         self.claim()
         with self.assertRaises(InstanceError):
-            backup.save(self.source, self.source / "archive")
+            backup.save(self.source, self.source / "archive", self.password)
         unrelated = self.root / "existing-target"
         unrelated.mkdir()
         sentinel = unrelated / "keep"
         sentinel.write_text("untouched", encoding="utf-8")
         with self.assertRaises(InstanceError):
-            backup.save(self.source, unrelated)
-        backup.save(self.source, self.archive)
+            backup.save(self.source, unrelated, self.password)
+        backup.save(self.source, self.archive, self.password)
         with self.assertRaises(InstanceError):
-            backup.restore(self.archive, unrelated)
+            backup.restore(self.archive, unrelated, self.password)
         with self.assertRaises(InstanceError):
-            backup.restore(self.archive, self.source)
+            backup.restore(self.archive, self.source, self.password)
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "untouched")
 
     def test_invalid_archive_leaves_no_published_destination(self):
         self.claim()
-        backup.save(self.source, self.archive)
+        backup.save(self.source, self.archive, self.password)
         database = self.archive / backup.ARCHIVE / backup.SQLITE_FILE
-        with closing(sqlite3.connect(database)) as conn, conn:
+        key = vault.open_box(vault.read(database.parent), "password", self.password)
+        with closing(db.connect(database, key=key)) as conn, conn:
             conn.execute("PRAGMA application_id=0")
         with self.assertRaises(InstanceError):
-            backup.restore(self.archive, self.target)
+            backup.restore(self.archive, self.target, self.password)
         self.assertFalse(self.target.exists())
         self.assertTrue(self.instance.database.exists())
-        with closing(sqlite3.connect(database)) as conn, conn:
+        with closing(db.connect(database, key=key)) as conn, conn:
             conn.execute(f"PRAGMA application_id={backup.APPLICATION_ID}")
             conn.execute("DROP TABLE news_report_delivery")
         with self.assertRaises(InstanceError):
-            backup.restore(self.archive, self.target)
+            backup.restore(self.archive, self.target, self.password)
         self.assertFalse(self.target.exists())
 
     def test_rejects_directory_aliases(self):
@@ -134,44 +136,31 @@ class BackupTests(unittest.TestCase):
         except OSError:
             self.skipTest("This account cannot create symbolic links.")
         with self.assertRaises(InstanceError):
-            backup.save(alias, self.archive)
+            backup.save(alias, self.archive, self.password)
         with self.assertRaises(InstanceError):
-            backup.save(self.source, alias / "child")
+            backup.save(self.source, alias / "child", self.password)
         with self.assertRaises(InstanceError):
-            backup.save(self.source, alias / ".." / "aliased-destination")
+            backup.save(self.source, alias / ".." / "aliased-destination", self.password)
         self.assertFalse(self.archive.exists())
-
-    def test_commands_run_with_only_python_standard_library(self):
-        self.claim()
-
-        root = Path(__file__).resolve().parents[1]
-        for command, source, dest in (
-            ("save", self.source, self.archive), ("restore", self.archive, self.target),
-        ):
-            result = subprocess.run(
-                [sys.executable, "-B", "-E", "-S", "-m", "app.backup", command, str(source), str(dest)],
-                cwd=root, capture_output=True, check=False, timeout=30,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(accounts.check_password(open_instance(self.target, "private"),
-                                                "fictional-owner", self.password))
 
     def test_readme_backup_paths_from_a_checkout_beside_the_private_instance(self):
         self.claim()
         checkout = self.root / "life-os"
         package = checkout / "app"
         source_package = Path(__file__).resolve().parents[1] / "app"
-        files = [Path("__init__.py"), Path("backup.py"), Path("instance.py"), Path("places.py"), Path("core/schema.sql")]
+        names = ("__init__", "backup", "db", "engine", "instance", "owner", "places", "vault")
+        files = [Path(name + ".py") for name in names] + [Path("core/schema.sql")]
         files.extend(Path("modules") / name / "schema.sql" for name in backup.MODULES)
         for relative in files:
             destination = package / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_package / relative, destination)
 
-        def run(*args):
+        def run(*args, typed=None):
+            # The password goes in by keyboard or pipe and never appears in the command.
             return subprocess.run(
-                [sys.executable, "-B", "-E", "-S", "-m", "app.backup", *args],
-                cwd=checkout, capture_output=True, check=False, timeout=30,
+                [sys.executable, "-B", "-E", "-m", "app.backup", *args],
+                cwd=checkout, capture_output=True, check=False, timeout=30, input=(typed or self.password + "\n").encode(),
             )
 
         source = "../life-os-private"
@@ -182,6 +171,18 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
         instance = open_instance(self.target, "private")
         self.assertTrue(accounts.check_password(instance, "fictional-owner", self.password))
+
+        self.assertNotEqual(run("save", source, "../refused", typed="wrong-password\n").returncode, 0)
+        self.assertFalse((self.root / "refused").exists())
+
+        # The recovery key can be renewed with the password, and a forgotten password replaced with the recovery key.
+        result = run("new-recovery-key", restored)
+        recovery = re.search(rb"([A-Z2-7]{4}-){7}[A-Z2-7]{4}", result.stdout).group().decode()
+        self.assertEqual(run("new-password", restored, typed="wrong\nanother-long-password\n").returncode, 1)
+        self.assertEqual(run("new-password", restored, typed=recovery.lower().replace("-", " ") + "\nanother-long-password\n").returncode, 0)
+        instance = open_instance(self.target, "private")
+        self.assertFalse(accounts.check_password(instance, "fictional-owner", self.password))
+        self.assertTrue(accounts.check_password(instance, "fictional-owner", "another-long-password"))
 
         other = self.root / "another-instance"
         open_instance(other, "private")

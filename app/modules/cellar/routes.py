@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
 from app import db
+from app.engine import sqlite3
 from app.modules.ahead import repo as ahead
 from app.modules.cellar import repo
 from app.web import render

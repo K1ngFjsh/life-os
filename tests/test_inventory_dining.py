@@ -1,12 +1,12 @@
 """Exercise inventory and dining with newly created, isolated SQLite spaces."""
 
-import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
 
 from app import db
+from app.engine import sqlite3
 from app.modules.cellar import repo as cellar
 from app.modules.dining import repo as dining
 

@@ -1,10 +1,10 @@
 """Exercise local trip writes and news reads with invented records in an isolated space."""
-import sqlite3
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import db
+from app.engine import sqlite3
 from app.modules.news import repo as news
 from app.modules.travel import repo as travel
 

@@ -5,7 +5,6 @@ import hashlib
 import hmac
 import logging
 import secrets
-import sqlite3
 import time
 import traceback
 from contextlib import closing
@@ -17,12 +16,12 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 
-from app import db
-from app.instance import Instance
+from app import db, vault
+from app.instance import APPLICATION_ID, FORMAT, Instance, InstanceError
 from app.modules.access import repo as access
 from app.modules.phone import repo as phone
+from app.owner import hashed, is_owner
 
-ITERATIONS = 600_000
 # These paths use a key of their own instead of the owner's browser session.
 KEYED_PATHS = {"/mcp": "reader", "/api/inbox/": "writer"}
 # The phone app signs in with the owner's password, then uses a token that opens nothing else.
@@ -35,58 +34,84 @@ def _digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def _password(password: str, salt: bytes, iterations: int) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
-
-
 def _session_cookie(instance: Instance) -> str:
     return "lifeos_session_" + instance.identifier
 
 
 def owner_exists(instance: Instance) -> bool:
-    with closing(sqlite3.connect(instance.database)) as conn:
-        return conn.execute("SELECT 1 FROM instance_owner WHERE id=1").fetchone() is not None
+    """Known without opening the database: the setup key's box goes when the first owner is made."""
+    return instance.mode == "private" and "setup" not in vault.read(instance.database.parent)["boxes"]
 
 
-def claim_owner(instance: Instance, claim: str, username: str, password: str) -> bool:
+def claim_owner(instance: Instance, claim: str, username: str, password: str) -> str | None:
+    """Make the first owner and open the database. Returns the recovery key, which is shown once and kept nowhere."""
     if instance.mode != "private" or not claim or len(claim) > 128:
-        return False
+        return None
     username = username.strip()
     if not 1 <= len(username) <= 80 or not 12 <= len(password) <= 1024:
-        return False
-    with closing(sqlite3.connect(instance.database)) as conn, conn:
+        return None
+    folder = instance.database.parent
+    keys = vault.read(folder)
+    data_key = vault.open_box(keys, "setup", claim)
+    if data_key is None:
+        return None
+    recovery = vault.recovery_key()
+    boxes = {"password": vault.lock(data_key, "password", password), "recovery": vault.lock(data_key, "recovery", recovery)}
+    with closing(db.connect(instance.database, key=data_key)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT claim_digest FROM instance_info WHERE id = 1").fetchone()
-        if not row or not row[0] or not hmac.compare_digest(row[0], _digest(claim)):
-            return False
-        salt = secrets.token_bytes(16)
-        conn.execute("INSERT INTO instance_owner VALUES (1, ?, ?, ?, ?)",
-                     (username, salt, ITERATIONS, _password(password, salt, ITERATIONS)))
-        conn.execute("UPDATE instance_info SET claim_digest=NULL WHERE id=1")
-    # The hash is already invalidated even when local permissions prevent removal.
+        made = bool(row and row[0]) and hmac.compare_digest(row[0], _digest(claim))
+        if made:
+            # First the boxes, then the owner. After a crash between the two the setup key still works.
+            vault.write(folder, {**keys, "boxes": {**keys["boxes"], **boxes}})
+            conn.execute("INSERT INTO instance_owner VALUES (1, ?, ?, ?, ?)", (username, *hashed(password)))
+            conn.execute("UPDATE instance_info SET claim_digest=NULL WHERE id=1")
+        # Not made: someone else was first, or an earlier run stopped just before the last step. The owner's boxes stay.
+        kept = vault.read(folder)
+    vault.write(folder, {**kept, "boxes": {slot: box for slot, box in kept["boxes"].items() if slot != "setup"}})
+    # The setup key is already worthless even when local permissions prevent removal.
     try:
         instance.claim_file.unlink(missing_ok=True)
     except OSError:
         logging.getLogger(__name__).warning("认领码已经作废。请从实例目录手动删除认领码文件。")
-    return True
+    if not made:
+        return None
+    db.set_key(instance.database, data_key)
+    return recovery
 
 
 def check_password(instance: Instance, username: str, password: str) -> bool:
+    """Check the owner's sign-in. The first one after a start also opens the encrypted database."""
     if not 1 <= len(username) <= 80 or not 1 <= len(password) <= 1024:
         return False
-    with closing(sqlite3.connect(instance.database)) as conn:
-        row = conn.execute("SELECT username, salt, iterations, password_hash FROM instance_owner WHERE id=1").fetchone()
-    if row is None:
-        return False
-    match = hmac.compare_digest(_password(password, row[1], row[2]), row[3])
-    return match and hmac.compare_digest(username.strip().encode("utf-8"), row[0].encode("utf-8"))
+    data_key = None
+    if db.is_locked(instance.database):
+        data_key = vault.open_box(vault.read(instance.database.parent), "password", password)
+        if data_key is None:
+            return False
+    with closing(db.connect(instance.database, key=data_key)) as conn:
+        if not is_owner(conn, username, password):
+            return False
+        if data_key is not None:
+            check_identity(conn, instance)
+    if data_key is not None:
+        db.set_key(instance.database, data_key)
+    return True
+
+
+def check_identity(conn, instance: Instance) -> None:
+    """The key file names the instance and its format. The database behind the lock must be that one."""
+    row = conn.execute("SELECT mode, identifier FROM instance_info WHERE id=1").fetchone()
+    if (conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID or conn.execute("PRAGMA user_version").fetchone()[0] != FORMAT
+            or tuple(row or ()) != ("private", instance.identifier)):
+        raise InstanceError("数据库和钥匙文件 keys.json 不是同一份。请用备份恢复。")
 
 
 def issue_session(response: Response, request: Request, instance: Instance) -> None:
     token = secrets.token_hex(32)
     now = int(time.time())
     old = request.cookies.get(_session_cookie(instance), "")
-    with closing(sqlite3.connect(instance.database)) as conn, conn:
+    with closing(db.connect(instance.database)) as conn, conn:
         conn.execute("DELETE FROM instance_sessions WHERE expires <= ? OR digest = ?", (now, _digest(old)))
         conn.execute("INSERT INTO instance_sessions VALUES (?, ?)", (_digest(token), now + SESSION_SECONDS))
     response.set_cookie(_session_cookie(instance), token, max_age=SESSION_SECONDS, path="/",
@@ -95,16 +120,17 @@ def issue_session(response: Response, request: Request, instance: Instance) -> N
 
 def logout(response: Response, request: Request, instance: Instance) -> None:
     token = request.cookies.get(_session_cookie(instance), "")
-    with closing(sqlite3.connect(instance.database)) as conn, conn:
-        conn.execute("DELETE FROM instance_sessions WHERE digest = ?", (_digest(token),))
+    if not db.is_locked(instance.database):
+        with closing(db.connect(instance.database)) as conn, conn:
+            conn.execute("DELETE FROM instance_sessions WHERE digest = ?", (_digest(token),))
     response.delete_cookie(_session_cookie(instance), path="/", secure=request.url.scheme == "https",
                            httponly=True, samesite="strict")
 
 
 def _user(instance: Instance, token: str) -> str | None:
-    if len(token) != 64:
+    if len(token) != 64 or db.is_locked(instance.database):
         return None
-    with closing(sqlite3.connect(instance.database)) as conn:
+    with closing(db.connect(instance.database)) as conn:
         row = conn.execute(
             "SELECT o.username FROM instance_sessions s CROSS JOIN instance_owner o "
             "WHERE s.digest=? AND s.expires>? AND o.id=1", (_digest(token), int(time.time())),
@@ -142,6 +168,8 @@ def _key(instance: Instance, request: Request, kind: str) -> dict | None:
 
 
 def _phone(instance: Instance, request: Request) -> dict | None:
+    if db.is_locked(instance.database):
+        return None
     with db.use_space(instance.database):
         return phone.authenticate(_bearer(request))
 
@@ -188,7 +216,11 @@ class InstanceSecurity:
                 answer = app_error(403, "来源不符。", "This request did not come from LIFE-OS or its app.", "origin")
             elif (request.method, scope["path"]) != ("POST", APP_PATH + "v1/session"):
                 scope.setdefault("state", {})["phone"] = await run_in_threadpool(_phone, instance, request)
-                if scope["state"]["phone"] is None:
+                if scope["state"]["phone"] is None and db.is_locked(instance.database):
+                    # The app answers this code with its sign-in screen, and the password opens the database.
+                    answer = app_error(401, "LIFE-OS 重新启动后锁上了。请用密码登录来解锁。",
+                                       "LIFE-OS restarted and is locked. Sign in with your password to open it.", "signed_out")
+                elif scope["state"]["phone"] is None:
                     answer = app_error(401, "登录已失效，请重新登录。", "You are signed out. Sign in again.", "signed_out")
             await (answer or self.app)(scope, request.receive, private_send)
         except Exception as error:
@@ -220,6 +252,8 @@ class InstanceSecurity:
             origin = request.headers.get("origin")
             if origin is not None and origin != self._origin(scope, hosts):
                 return await PlainTextResponse("来源不符。", 403)(scope, receive, send)
+            if db.is_locked(instance.database):
+                return await PlainTextResponse("LIFE-OS 已锁上。主人登录之后才能使用。", 503, {"Retry-After": "60"})(scope, receive, send)
             key = await run_in_threadpool(_key, instance, request, kind)
             if key is None:
                 return await PlainTextResponse("钥匙无效或已收回。", 401, {"WWW-Authenticate": "Bearer"})(

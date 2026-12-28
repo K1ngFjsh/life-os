@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import date
 
 from app.modules.cards import repo as cards
+from app.engine import sqlite3
 from app.modules.cellar import repo as cellar
 from app.modules.dining import repo as dining
 from app.modules.fitness import repo as fitness

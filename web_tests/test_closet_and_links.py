@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -23,7 +22,7 @@ class ClosetAndLinksTests(unittest.TestCase):
         self.web = self.enterContext(TestClient(create_app(self.instance), base_url=self.instance.url))
 
     def sql(self, query, *args):
-        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+        with closing(db.connect(self.instance.database)) as conn, conn:
             return conn.execute(query, args).fetchall()
 
     def post(self, page, endpoint, **fields):

@@ -1,8 +1,8 @@
 """Original fictional records for a newly created demo instance."""
 
 from datetime import date, datetime, timedelta, timezone
-from sqlite3 import Connection
 
+from app.engine import sqlite3
 from app.modules.approvals.repo import GENESIS, canonical, digest
 from app.modules.cellar.repo import match_key
 
@@ -193,7 +193,7 @@ def _history(connection, today, timestamp):
             connection.execute("INSERT INTO worn(day, garment_id) VALUES (?, ?)", ((today - timedelta(days=days_ago)).isoformat(), garment[name]))
 
 
-def seed_demo(connection: Connection) -> None:
+def seed_demo(connection: sqlite3.Connection) -> None:
     """Populate a fresh demo inside the caller's initialization transaction."""
     today = date.today()
     now = datetime.now(timezone.utc)

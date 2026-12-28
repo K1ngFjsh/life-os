@@ -6,14 +6,14 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse
 
-from app import accounts
+from app import accounts, db
 from app.web import render
 
 router = APIRouter()
 
 
 def _page(request: Request, template: str, error: str = "", status: int = 200):
-    response = render(request, template, error=error)
+    response = render(request, template, error=error, locked=db.is_locked(request.app.state.instance.database))
     response.status_code = status
     return response
 
@@ -61,12 +61,12 @@ async def create_account(request: Request):
     if not 1 <= len(username) <= 80 or not 12 <= len(password) <= 1024:
         return _page(request, "setup.html", "请填写用户名，并使用至少 12 个字符的密码。", 422)
     instance = request.app.state.instance
-    ok = await run_in_threadpool(accounts.claim_owner, instance, str(form.get("claim", "")).strip(),
-                                 username, password)
-    if not ok:
+    recovery = await run_in_threadpool(accounts.claim_owner, instance, str(form.get("claim", "")).strip(),
+                                       username, password)
+    if not recovery:
         return _page(request, "setup.html", "认领码无效或已使用。", 403)
     request.app.state.login_attempts.clear()
-    response = RedirectResponse("/", 303)
+    response = render(request, "setup.html", recovery=recovery)  # The only time it can be read.
     accounts.issue_session(response, request, instance)
     return response
 

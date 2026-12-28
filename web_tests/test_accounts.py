@@ -4,7 +4,6 @@ from __future__ import annotations
 import os
 import re
 import secrets
-import sqlite3
 import subprocess
 import tempfile
 import unittest
@@ -15,6 +14,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from app import db
 from app.instance import InstanceError, local_path, open_instance
 from app.main import create_app
 
@@ -39,27 +39,36 @@ class AccountsTests(unittest.TestCase):
         fields = {"csrf": self.csrf(client, "/setup"), "username": "Fictional Owner",
                   "password": self.password, "claim": instance.claim_file.read_text(encoding="ascii").strip()}
         response = client.post("/setup", data=fields, headers={"Origin": instance.url}, follow_redirects=False)
-        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.status_code, 200)
+        self.assertRegex(response.text, r'class="recovery-key">([A-Z2-7]{4}-){7}[A-Z2-7]{4}<')
         return response
 
-    def test_first_owner_session_survives_restart_and_sign_out_revokes_it(self):
+    def test_after_a_restart_the_owner_signs_in_once_and_sign_out_revokes_it(self):
         path = self.root / "private"
         instance = open_instance(path, "private")
         visitor = self.browser(instance)
         self.assertEqual(visitor.get("/", follow_redirects=False).headers["location"], "/setup")
         self.setup_account(visitor, instance)
         self.assertFalse(instance.claim_file.exists())
-        with closing(sqlite3.connect(instance.database)) as conn:
+        with closing(db.connect(instance.database)) as conn:
             row = conn.execute("SELECT username, length(salt), length(password_hash) FROM instance_owner").fetchone()
             self.assertEqual(row, ("Fictional Owner", 16, 32))
         reopened = open_instance(path, "private")
         client = self.browser(reopened)
         client.cookies.update(visitor.cookies)
+        self.assertEqual(client.get("/", follow_redirects=False).headers["location"], "/login")
+        self.assertIn("锁上", client.get("/login").text)
+        fields = {"username": "Fictional Owner", "password": self.password + "x", "csrf": self.csrf(client, "/login")}
+        self.assertEqual(client.post("/login", data=fields).status_code, 401)
+        self.assertTrue(db.is_locked(reopened.database))
+        fields["password"] = self.password
+        self.assertEqual(client.post("/login", data=fields, follow_redirects=False).status_code, 303)
         self.assertEqual(client.get("/", follow_redirects=False).status_code, 200)
         token = self.csrf(client, "/")
         signed_out = client.post("/logout", data={"csrf": token}, follow_redirects=False)
         self.assertEqual(signed_out.status_code, 303)
-        self.assertEqual(visitor.get("/", follow_redirects=False).headers["location"], "/login")
+        self.assertEqual(client.get("/", follow_redirects=False).headers["location"], "/login")
+        self.assertNotIn("锁上", client.get("/login").text)
         fields = {"username": "Fictional Owner", "password": self.password, "csrf": self.csrf(client, "/login")}
         signed_in = client.post("/login", data=fields, follow_redirects=False)
         self.assertEqual(signed_in.status_code, 303)
@@ -111,7 +120,7 @@ class AccountsTests(unittest.TestCase):
         self.assertTrue(instance.claim_file.exists())
         visitor = self.browser(instance)
         self.assertEqual(visitor.get("/setup", follow_redirects=False).headers["location"], "/login")
-        with closing(sqlite3.connect(instance.database)) as conn:
+        with closing(db.connect(instance.database)) as conn:
             self.assertIsNone(conn.execute("SELECT claim_digest FROM instance_info").fetchone()[0])
 
     def test_readme_relative_paths_create_sibling_instances(self):
@@ -162,8 +171,7 @@ class AccountsTests(unittest.TestCase):
         private = open_instance(self.root / "real-mode", "private")
         with self.assertRaises(InstanceError):
             open_instance(self.root / "real-mode", "demo")
-        with closing(sqlite3.connect(private.database)) as conn:
-            self.assertEqual(conn.execute("SELECT count(*) FROM news_items").fetchone()[0], 0)
+        self.assertFalse(private.database.read_bytes().startswith(b"SQLite format 3"))
 
     def test_failed_demo_is_not_installed_and_a_reopen_does_not_seed_again(self):
         directory = self.root / "demo"

@@ -5,7 +5,6 @@ import ast
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import textwrap
@@ -19,7 +18,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+import old_format
 from app import accounts, backup, db, instance as instances
+from app.engine import sqlite3
 from app.instance import InstanceError, open_instance
 from app.main import create_app
 from app.modules.access import repo as access
@@ -32,6 +33,10 @@ PASSWORD = "paper-boat-harbour"
 API = "/api/app/v1"
 TODAY = date.today()
 CHINESE = re.compile("[\u3400-\u9fff]")
+
+
+# Every guess at a password costs 128 MB and a moment on purpose. Here that would only make each test slower.
+setUpModule, tearDownModule = old_format.quick_locks()
 
 
 def day(offset: int) -> str:
@@ -66,7 +71,7 @@ class PhoneCase(unittest.TestCase):
             self.assertRegex(answer["error_en"], r"^[A-Z][ -~]+\.$")
 
     def sql(self, statement, *args):
-        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+        with closing(db.connect(self.instance.database)) as conn, conn:
             conn.execute("PRAGMA foreign_keys = ON")
             return conn.execute(statement, args).fetchall()
 
@@ -96,8 +101,8 @@ class PhoneCase(unittest.TestCase):
         self.assertEqual("\n".join(self.dump()), tables)
 
     def dump(self):
-        with closing(sqlite3.connect(self.instance.database)) as conn:
-            return [line for line in conn.iterdump() if '"phone_sessions"' not in line]
+        with closing(db.connect(self.instance.database)) as conn:
+            return {name: rows for name, rows in old_format.contents(conn).items() if name != "phone_sessions"}
 
     def propose(self, *items):
         base = {"args": {}, "unsure": [], "source": "ai", "note": None, "group": None}
@@ -117,8 +122,8 @@ class PhoneCase(unittest.TestCase):
 class SignInTests(PhoneCase):
     def test_only_a_digest_is_stored_and_signing_out_ends_the_session(self):
         self.assertRegex(self.token, r"^lifeos_app_[\w-]{43}$")
-        with closing(sqlite3.connect(self.instance.database)) as conn:
-            self.assertNotIn(self.token, "\n".join(conn.iterdump()))
+        with closing(db.connect(self.instance.database)) as conn:
+            self.assertNotIn(self.token, str(old_format.contents(conn)))
         answer = self.send("GET", "/snapshot")
         self.assertEqual(answer.status_code, 200)
         self.assertEqual((answer.headers["cache-control"], answer.headers["x-content-type-options"]), ("no-store", "nosniff"))
@@ -829,7 +834,7 @@ class OnceTests(PhoneCase):
                     import os, sys
                     from app import db
                     from app.modules.phone import actions, repo
-                    done = []
+                    db.set_key({str(self.instance.database)!r}, {db._keys[self.instance.database.resolve()]!r})
                     for name in ("cellar.change_qty", "cellar.add_bottle"):
                         def crash(*args, work=actions.HANDLERS[name], **extra):
                             work(*args, **extra)
@@ -1008,7 +1013,7 @@ class OnceTests(PhoneCase):
 class SnapshotTests(PhoneCase):
     def test_limits_order_and_approvals(self):
         now = datetime.now(timezone.utc)
-        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+        with closing(db.connect(self.instance.database)) as conn, conn:
             for number in range(210):
                 conn.execute("INSERT INTO news_items (id, source_id, source, title, published_at, first_seen_at, updated_at, summary, analysis, "
                              "themes, securities, flags, raw_evidence) VALUES (?, 'x', 'x', 'x', ?, '', '', '', '', '[]', '[]', '[]', '{}')",
@@ -1030,7 +1035,7 @@ class SnapshotTests(PhoneCase):
 
     @unittest.skipUnless(hasattr(time, "tzset"), "Windows takes the time zone from its own settings.")
     def test_today_follows_the_time_zone_setting(self):
-        code = f"from app import db; from app.modules.phone import snapshot\nwith db.use_space({str(self.instance.database)!r}): print(snapshot.take('x')['today'])"
+        code = f"from app import db; from app.modules.phone import snapshot\ndb.set_key({str(self.instance.database)!r}, {db._keys[self.instance.database.resolve()]!r})\nwith db.use_space({str(self.instance.database)!r}): print(snapshot.take('x')['today'])"
         for zone, hours in (("Pacific/Kiritimati", 14), ("Etc/GMT+12", -12), ("Asia/Hong_Kong", 8)):  # The first two never share a date.
             around = [datetime.now(timezone(timedelta(hours=hours))).date().isoformat()]
             found = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path(__file__).resolve().parents[1], env={**os.environ, "TZ": zone},
@@ -1065,40 +1070,52 @@ class UpgradeTests(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
     def test_older_formats_upgrade_only_in_the_restored_copy(self):
-        for version in (1, 2, 3, 4, 5):
+        for version in range(1, instances.FORMAT):
             with self.subTest(version=version):
                 old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
-                with patch.object(instances, "MODULES", instances.FORMATS[version]):
-                    source = private(old)
-                with closing(sqlite3.connect(source.database)) as conn, conn:
-                    conn.execute(f"PRAGMA user_version = {version}")
+                source = old_format.make(old, version, "owner", PASSWORD)
+                with closing(db.connect(source)) as conn, conn:
                     conn.execute("INSERT INTO cards (name, due_day, created_at, updated_at) VALUES ('虚构卡', 3, '2026-01-01', '')")
                 with self.assertRaisesRegex(InstanceError, "旧版本"):
                     open_instance(old, "private")
-                backup.save(old, saved)
-                backup.restore(saved, new)
+                backup.save(old, saved, PASSWORD)
+                backup.restore(saved, new, PASSWORD)
                 upgraded = open_instance(new, "private")
-                for path, expected in ((source.database, version), (upgraded.database, instances.FORMAT)):
-                    with closing(sqlite3.connect(path)) as conn:
-                        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], expected)
-                        self.assertEqual(conn.execute("SELECT name FROM cards").fetchall(), [("虚构卡",)])
                 with TestClient(create_app(upgraded), base_url=upgraded.url) as client:
                     self.assertEqual(client.post(API + "/session", json={"username": "owner", "password": PASSWORD, "device": "x"}).status_code, 201)
-                with closing(sqlite3.connect(upgraded.database)) as conn:
+                for path, expected in ((source, version), (upgraded.database, instances.FORMAT)):
+                    with closing(db.connect(path)) as conn:
+                        self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], expected)
+                        self.assertEqual(conn.execute("SELECT name FROM cards").fetchall(), [("虚构卡",)])
+                with closing(db.connect(upgraded.database)) as conn:
                     tables = conn.execute("SELECT name FROM sqlite_schema ORDER BY name").fetchall()
                     instances.upgrade(conn)  # Running it again changes nothing.
                     self.assertEqual(conn.execute("SELECT name FROM sqlite_schema ORDER BY name").fetchall(), tables)
+
+    def test_after_a_restart_the_phone_signs_in_once_and_opens_everything(self):
+        instance = private(self.root / "live")
+        with TestClient(create_app(instance), base_url=instance.url) as client:
+            fields = {"username": "owner", "password": PASSWORD, "device": "x"}
+            token = client.post(API + "/session", json=fields).json()["token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            self.assertEqual(client.get(API + "/snapshot", headers=headers).status_code, 200)
+            open_instance(self.root / "live", "private")  # what a restart does: the key is forgotten
+            answer = client.get(API + "/snapshot", headers=headers)
+            self.assertEqual((answer.status_code, answer.json()["code"]), (401, "signed_out"))
+            self.assertIn("password", answer.json()["error_en"])
+            self.assertEqual(client.post(API + "/session", json={**fields, "password": "wrong-password"}).status_code, 401)
+            self.assertEqual(client.post(API + "/session", json=fields).status_code, 201)
+            self.assertEqual(client.get(API + "/snapshot", headers=headers).status_code, 200)
 
     def test_a_restored_backup_signs_every_phone_out_and_keeps_the_history(self):
         source = private(self.root / "live")
         with db.use_space(source.database):
             token, _ = phone.sign_in("虚构手机")
             phone.act({"request_id": "r", "module": "cellar", "action": "add_location", "args": {"name": "纸月"}, "source": "owner"})
-        backup.save(self.root / "live", self.root / "saved")
-        with closing(sqlite3.connect(next((self.root / "saved").rglob("*.sqlite3")))) as conn:
-            self.assertEqual(conn.execute("SELECT count(*) FROM phone_sessions").fetchone()[0], 0)
-        backup.restore(self.root / "saved", self.root / "new")
+        backup.save(self.root / "live", self.root / "saved", PASSWORD)
+        backup.restore(self.root / "saved", self.root / "new", PASSWORD)
         restored = open_instance(self.root / "new", "private")
+        self.assertTrue(accounts.check_password(restored, "owner", PASSWORD))
         with db.use_space(restored.database):
             self.assertIsNone(phone.authenticate(token))
             self.assertEqual(len(snapshot.take("owner")["changes"]), 1)
