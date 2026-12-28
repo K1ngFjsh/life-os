@@ -13,12 +13,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 from app import db, vault
-from app.engine import ENCRYPTS, sqlite3
+from app.engine import ENCRYPTS, protect_memory, sqlite3
 from app.instance import (
     APP, APPLICATION_ID, AUTH_SCHEMA, FORMAT, FORMATS, MODULES, OLDER, SQLITE_FILE,
     InstanceError, _check_storage, local_path, module_schemas, upgrade,
 )
-from app.owner import hashed, is_owner
+from app.owner import is_owner, set_password
 
 CACHE_KB = 256 * 1024  # memory for a copy; without it a large one takes many times as long
 ARCHIVE = "snapshot"
@@ -86,14 +86,13 @@ def _check_owner(conn: sqlite3.Connection) -> None:
         raise InstanceError("只能备份和恢复已经认领的私人实例。")
 
 
-def _data_key(folder: Path, secret: str) -> tuple[bytes, dict]:
-    keys = vault.read(folder)
-    for slot in ("password", "recovery"):
-        if key := vault.open_box(keys, slot, secret):
-            return key, keys
-    if "password" not in keys["boxes"]:
+def _data_key(database: Path, secret: str, slots: tuple[str, ...], mode: str) -> tuple[bytes, dict]:
+    if "setup" in vault.read(database.parent)["boxes"]:
         raise InstanceError("只能备份和恢复已经认领的私人实例。")
-    raise InstanceError("密码或恢复钥匙不对。")
+    found = vault.find(database, secret, slots, mode=mode)
+    if found is None:
+        raise InstanceError("密码或恢复钥匙不对。" if len(slots) > 1 else "密码不对。")
+    return found
 
 
 def _write_quickly(conn: sqlite3.Connection, name: str) -> None:
@@ -128,15 +127,15 @@ def _snapshot(database: Path, stage: Path, restore: bool, secret: str) -> str | 
     output, recovery = stage / SQLITE_FILE, None
     os.close(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     if (database.parent / vault.KEY_FILE).exists():
-        key, keys = _data_key(database.parent, secret)
-        new_key, boxes = key, {slot: keys["boxes"][slot] for slot in ("password", "recovery") if slot in keys["boxes"]}
+        key, keys = _data_key(database, secret, ("password", "recovery"), "ro&immutable=1" if restore else "ro")
+        new_key, boxes, confirmed = key, keys["boxes"], keys["confirmed"]
     else:
         with closing(db.connect(database, mode="ro&immutable=1" if restore else "ro")) as conn:
             _check_owner(conn)
             if not is_owner(conn, None, secret):
                 raise InstanceError("密码不对。")
-        key, new_key, recovery = None, secrets.token_bytes(32), vault.recovery_key()
-        boxes = {"password": vault.lock(new_key, "password", secret), "recovery": vault.lock(new_key, "recovery", recovery)}
+        key, new_key, recovery, confirmed = None, secrets.token_bytes(32), vault.recovery_key(), False
+        boxes = vault.owner_boxes(new_key, secret, recovery)
     _copy_encrypted(database, output, key, new_key, live=not restore)
     with closing(db.connect(output, key=new_key)) as dest:
         dest.execute("PRAGMA trusted_schema=OFF")
@@ -148,7 +147,7 @@ def _snapshot(database: Path, stage: Path, restore: bool, secret: str) -> str | 
             upgrade(dest)
         dest.execute("PRAGMA secure_delete=ON")
         version = dest.execute("PRAGMA user_version").fetchone()[0]
-        copy = vault.new_keys(version, boxes)
+        copy = vault.new_keys(version, boxes, confirmed=confirmed)
         with dest:
             dest.execute("DELETE FROM instance_sessions")
             # A key revoked after the backup must not come back to life.
@@ -213,57 +212,79 @@ def _secret_from_keyboard(question: str) -> str:
     return getpass(question) if sys.stdin.isatty() else sys.stdin.readline().rstrip("\r\n")
 
 
-def renew(directory: str | Path, secret: str, password: str | None) -> str | None:
-    """With a password: replace a forgotten one, opened by the recovery key. Without: replace the recovery key."""
-    root = local_path(directory)
-    folder = _source_database(root, False).parent
-    if not (folder / vault.KEY_FILE).exists():
+def renew(directory: str | Path, secret: str, password: str | None) -> str:
+    """Change the password (opened by the old one or the recovery key), or only the recovery key (opened by the password).
+
+    Both encrypt the database again with a new key and a new recovery key, so that old secrets open old backups only.
+    LIFE-OS has to be stopped.
+    """
+    if not ENCRYPTS:
+        raise InstanceError("缺少加密用的组件 sqlcipher3。请用 uv run --locked 运行这条命令。")
+    if password is not None and not 12 <= len(password) <= 1024:
+        raise InstanceError("密码要有 12 至 1024 个字符。")
+    database = _source_database(local_path(directory), False)
+    if not (database.parent / vault.KEY_FILE).exists():
         raise InstanceError("这份数据还没有加密。请先备份，再恢复到新目录。")
     try:
-        key, keys = _data_key(folder, secret)
+        key, keys = _data_key(database, secret, ("password",) if password is None else ("password", "recovery"), "")
+        if keys["format"] != FORMAT:
+            raise InstanceError(OLDER)
+        new_key, recovery = secrets.token_bytes(32), vault.recovery_key()
+        boxes = vault.owner_boxes(new_key, password or secret, recovery)
+        keys["confirmed"] = False
+        vault.change_key(database, key, keys, new_key, boxes)
+        if password is not None:
+            with closing(db.connect(database, key=new_key)) as conn, conn:
+                set_password(conn, password)
+        vault.write(database.parent, {**keys, "boxes": boxes})
     except vault.VaultError as error:
         raise InstanceError(str(error)) from error
-    if keys["format"] != FORMAT:
-        raise InstanceError(OLDER)
-    if password is None:
-        recovery = vault.recovery_key()
-        vault.write(folder, {**keys, "boxes": {**keys["boxes"], "recovery": vault.lock(key, "recovery", recovery)}})
-        return recovery
-    if not 12 <= len(password) <= 1024:
-        raise InstanceError("密码要有 12 至 1024 个字符。")
-    # If this stops halfway, running it again with the recovery key finishes it.
-    vault.write(folder, {**keys, "boxes": {**keys["boxes"], "password": vault.lock(key, "password", password)}})
-    with closing(db.connect(folder / SQLITE_FILE, key=key)) as conn, conn:
-        conn.execute("UPDATE instance_owner SET salt=?, iterations=?, password_hash=? WHERE id=1", hashed(password))
-        conn.execute("DELETE FROM instance_sessions")
-        conn.execute("DELETE FROM phone_sessions")
-    return None
+    return recovery
+
+
+def _new_password() -> str:
+    first = _secret_from_keyboard("新密码（至少 12 个字符）：")
+    if sys.stdin.isatty() and getpass("再输入一次新密码：") != first:
+        raise InstanceError("两次输入的密码不一样。什么都没有改。")
+    return first
+
+
+def _owner_name(folder: Path, secret: str) -> str:
+    key, _ = _data_key(folder / SQLITE_FILE, secret, ("password",), "ro")
+    with closing(db.connect(folder / SQLITE_FILE, mode="ro", key=key)) as conn:
+        return conn.execute("SELECT username FROM instance_owner WHERE id=1").fetchone()[0]
 
 
 def main() -> None:
+    protect_memory()
     parser = argparse.ArgumentParser(description="备份或恢复已认领的 LIFE-OS 私人实例，或更换打开它的密码和恢复钥匙。")
     commands = parser.add_subparsers(dest="operation", required=True)
     for name, words in (("save", "备份到新目录"), ("restore", "从备份恢复到新目录，旧数据会同时升级并加密")):
         command = commands.add_parser(name, help=words)
         command.add_argument("source", type=Path, help="原实例或备份目录")
         command.add_argument("target", type=Path, help="尚未存在的本机目标目录")
-    commands.add_parser("new-password", help="忘记密码时，用恢复钥匙设一个新的").add_argument("source", type=Path, help="实例目录")
-    commands.add_parser("new-recovery-key", help="换一把恢复钥匙，旧的作废").add_argument("source", type=Path, help="实例目录")
+    commands.add_parser("new-password", help="设一个新密码，用恢复钥匙或旧密码打开").add_argument("source", type=Path, help="实例目录")
+    commands.add_parser("new-recovery-key", help="换一把恢复钥匙，用密码打开").add_argument("source", type=Path, help="实例目录")
     args = parser.parse_args()
     try:
         if args.operation in ("save", "restore"):
             result = (save if args.operation == "save" else restore)(args.source, args.target, _secret_from_keyboard("密码或恢复钥匙："))
             print(result.path)
-            recovery = result.recovery
+            recovery, folder = result.recovery, result.path / ("instance" if args.operation == "restore" else ARCHIVE)
+            if recovery:
+                print("原来的目录和更早的备份没有加密，也没有改动。确认新的一份没有问题之后，请自己删除它们。")
         else:
-            forgotten = args.operation == "new-password"
-            secret = _secret_from_keyboard("恢复钥匙：" if forgotten else "密码：")
-            recovery = renew(args.source, secret, _secret_from_keyboard("新密码（至少 12 个字符）：") if forgotten else None)
-            print("已换好。" + ("所有浏览器和手机都要重新登录。" if forgotten else "旧的恢复钥匙对以前的备份仍然有效。"))
-    except (InstanceError, OSError, sqlite3.Error) as error:
+            changing = args.operation == "new-password"
+            secret = _secret_from_keyboard("恢复钥匙或旧密码：" if changing else "密码：")
+            password = _new_password() if changing else None
+            recovery, folder = renew(args.source, secret, password), local_path(args.source) / "instance"
+            print(f"已换好。用户名是「{_owner_name(folder, password or secret)}」。以前的密码和恢复钥匙只能打开以前的备份。\n"
+                  "如果 LIFE-OS 还在运行，请现在重新启动它。")
+        if recovery:
+            print(f"恢复钥匙：{recovery}\n忘记密码时只有它能打开数据。请抄下来，不要放在这台电脑的文件里。它不会再显示。", flush=True)
+            vault.confirm(folder)
+    except (InstanceError, vault.VaultError, OSError, sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")
-    if recovery:
-        print(f"恢复钥匙：{recovery}\n忘记密码时只有它能打开数据。请抄下来，不要放在这台电脑的文件里。它不会再显示。")
 
 
 if __name__ == "__main__":

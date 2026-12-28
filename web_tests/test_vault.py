@@ -2,7 +2,12 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import sqlite3 as plain_sqlite  # what any other program on the computer would use
+import subprocess
+import sys
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -26,6 +31,15 @@ class VaultTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.path = self.root / "private"
+        self.instance = open_instance(self.path, "private")
+        self.claim = self.instance.claim_file.read_text(encoding="ascii").strip()
+
+    def quick(self):
+        """Cheap locks, for tests that open many of them."""
+        start, stop = old_format.quick_locks()
+        start()
+        self.addCleanup(stop)
+        self.path = self.root / "quick"
         self.instance = open_instance(self.path, "private")
         self.claim = self.instance.claim_file.read_text(encoding="ascii").strip()
 
@@ -59,15 +73,15 @@ class VaultTests(unittest.TestCase):
         recovery = self.own()
         keys = vault.read(self.instance.database.parent)
         self.assertEqual(set(keys["boxes"]), {"password", "recovery"})
-        key = vault.open_box(keys, "password", PASSWORD)
+        key = vault.open_box(keys["boxes"], "password", PASSWORD)
         self.assertEqual(len(key), 32)
-        self.assertEqual(vault.open_box(keys, "recovery", recovery.lower().replace("-", " ")), key)
+        self.assertEqual(vault.open_box(keys["boxes"], "recovery", recovery.lower().replace("-", " ")), key)
         for slot, secret in (("password", PASSWORD + " "), ("password", recovery), ("recovery", PASSWORD),
                              ("recovery", vault.recovery_key()), ("setup", self.claim)):
-            self.assertIsNone(vault.open_box(keys, slot, secret))
+            self.assertIsNone(vault.open_box(keys["boxes"], slot, secret))
         # A box moved to another place does not open there.
         keys["boxes"]["recovery"] = keys["boxes"]["password"]
-        self.assertIsNone(vault.open_box(keys, "recovery", PASSWORD))
+        self.assertIsNone(vault.open_box(keys["boxes"], "recovery", PASSWORD))
 
     def test_while_locked_no_ai_or_device_gets_in(self):
         self.own()
@@ -91,27 +105,151 @@ class VaultTests(unittest.TestCase):
         self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
         self.assertEqual(codes()[0], 200)
 
-    def test_a_crash_during_setup_loses_nothing(self):
-        # Stopped before the owner was stored: the setup key still works.
-        with patch.object(accounts, "hashed", side_effect=RuntimeError("fictional power cut")), self.assertRaises(RuntimeError):
-            self.own()
+    def restart(self):
         self.instance = open_instance(self.path, "private")
-        self.assertFalse(accounts.owner_exists(self.instance))
-        # Stopped after the owner was stored, before the setup key's box was removed.
-        real, calls = vault.write, []
 
-        def stop(folder, keys):
-            calls.append(keys)
-            if len(calls) == 2:
-                raise RuntimeError("fictional power cut")
-            real(folder, keys)
-
-        with patch.object(vault, "write", stop), self.assertRaises(RuntimeError):
+    def test_setup_makes_everything_from_before_it_worthless(self):
+        before = self.root / "before"
+        shutil.copytree(self.path, before)
+        first = vault.open_box(vault.read(before / "instance")["boxes"], "setup", self.claim)
+        self.assertTrue(vault.opens(self.instance.database, first))
+        self.own()
+        self.assertFalse(vault.opens(self.instance.database, first))
+        # An older key file that comes back is refused, and changes nothing.
+        path, good = self.instance.database.parent / vault.KEY_FILE, vault.read(self.instance.database.parent)
+        shutil.copyfile(before / "instance" / vault.KEY_FILE, path)
+        old = path.read_bytes()
+        self.restart()
+        with self.assertRaisesRegex(vault.VaultError, "不是同一份"):
             self.own()
-        self.instance = open_instance(self.path, "private")
-        self.assertIsNone(self.own())  # The setup key makes no second owner. Trying it only finishes the clean-up.
-        self.assertTrue(accounts.owner_exists(self.instance))
+        self.assertEqual(path.read_bytes(), old)
+        vault.write(path.parent, good)
+        self.restart()
         self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
+
+    def test_setup_goes_on_after_a_stop_at_any_step(self):
+        self.quick()
+        real_write, real_change, real_unlink = vault.write, vault.change_key, Path.unlink
+
+        def stop(*args, **more):
+            raise RuntimeError("fictional power cut")
+
+        def stop_after_change(*args):
+            real_change(*args)
+            stop()
+
+        def stop_at_last_write(folder, keys):
+            real_write(folder, keys) if "next" in keys else stop()
+
+        def stop_before_rekey(folder, keys):
+            real_write(folder, keys)
+            stop()
+
+        steps = {"the first write": (vault, "write", stop), "the change of key": (vault, "write", stop_before_rekey),
+                 "the owner": (vault, "change_key", stop_after_change), "the last write": (vault, "write", stop_at_last_write)}
+        for number, (step, (module, name, act)) in enumerate(steps.items()):
+            with self.subTest(before=step):
+                self.path = self.root / str(number)
+                self.restart()
+                self.claim = self.instance.claim_file.read_text(encoding="ascii").strip()
+                with patch.object(module, name, act), self.assertRaises(RuntimeError):
+                    self.own()
+                self.restart()
+                self.assertFalse(accounts.owner_exists(self.instance))
+                if step in ("the owner", "the last write"):
+                    with self.assertRaisesRegex(vault.VaultError, "上次用的密码"):
+                        accounts.claim_owner(self.instance, self.claim, "owner", "another-long-password")
+                recovery = self.own()
+                self.assertTrue(recovery)
+                self.restart()
+                self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
+                keys = vault.read(self.instance.database.parent)
+                self.assertTrue(vault.opens(self.instance.database, vault.open_box(keys["boxes"], "recovery", recovery)))
+
+    def test_a_change_of_password_can_stop_anywhere(self):
+        self.quick()
+        real_write, real_change = vault.write, vault.change_key
+
+        def stop(*args, **more):
+            raise RuntimeError("fictional power cut")
+
+        def stop_after(*args):
+            real_change(*args)
+            stop()
+
+        def stop_before_rekey(folder, keys):
+            real_write(folder, keys)
+            stop()
+
+        for name, act, works in (("write", stop, PASSWORD), ("write", stop_before_rekey, PASSWORD), ("change_key", stop_after, "another-long-password")):
+            with self.subTest(works=works, step=act.__name__):
+                self.path = self.root / act.__name__
+                self.restart()
+                self.claim = self.instance.claim_file.read_text(encoding="ascii").strip()
+                self.own()
+                with patch.object(vault, name, act), self.assertRaises(RuntimeError):
+                    backup.renew(self.path, PASSWORD, "another-long-password")
+                backup.save(self.path, self.root / (act.__name__ + "-saved"), works)
+                for password in (PASSWORD, "another-long-password"):
+                    self.restart()
+                    self.assertEqual(accounts.check_password(self.instance, "owner", password), password == works)
+                self.assertNotIn("next", vault.read(self.instance.database.parent))
+                self.assertTrue(accounts.check_password(self.instance, "owner", works))  # The password inside the database follows.
+
+    def test_a_real_kill_while_the_key_changes(self):
+        self.own()
+        with db.use_space(self.instance.database), db.transaction() as conn:
+            conn.executemany("INSERT INTO cards (name, due_day, created_at, updated_at) VALUES (?, 1, '', '')", [(MARK * 40 + str(n),) for n in range(8000)])
+        code = f"from app import backup; print('go', flush=True); backup.renew({str(self.path)!r}, {PASSWORD!r}, 'another-long-password')"
+        for number, delay in enumerate((0.9, 1.0, 1.1, 1.2, 1.4)):
+            copy = self.root / f"kill-{number}"
+            shutil.copytree(self.path, copy)
+            running = subprocess.Popen([sys.executable, "-B", "-c", code.replace(str(self.path), str(copy))], stdout=subprocess.PIPE,
+                                       cwd=Path(__file__).resolve().parents[1])
+            running.stdout.readline()
+            time.sleep(delay)
+            running.kill()
+            running.communicate()
+            instance = open_instance(copy, "private")
+            passwords = [accounts.check_password(open_instance(copy, "private"), "owner", word) for word in (PASSWORD, "another-long-password")]
+            self.assertEqual(sum(passwords), 1)
+            accounts.check_password(instance, "owner", PASSWORD) or accounts.check_password(instance, "owner", "another-long-password")
+            with closing(db.connect(instance.database)) as conn:
+                self.assertEqual(conn.execute("SELECT count(*) FROM cards").fetchone()[0], 8000)
+                self.assertEqual(conn.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+
+    def test_a_busy_database_refuses_the_change_and_keeps_the_password(self):
+        self.own()
+        with closing(db.connect(self.instance.database)) as other:
+            other.execute("PRAGMA journal_mode = WAL")
+            other.execute("BEGIN IMMEDIATE")
+            before = vault.read(self.instance.database.parent)
+            with self.assertRaises(Exception):
+                backup.renew(self.path, PASSWORD, "another-long-password")
+            self.assertEqual(vault.read(self.instance.database.parent), before)
+        self.restart()
+        self.assertTrue(accounts.check_password(self.instance, "owner", PASSWORD))
+
+    def test_an_unconfirmed_recovery_key_is_replaced_at_the_next_sign_in(self):
+        lost = self.own()
+        self.restart()
+        web = self.enterContext(TestClient(create_app(self.instance), base_url=self.instance.url))
+
+        def sign_in():
+            token = re.search(r'name="csrf" value="([^"]+)"', web.get("/login").text).group(1)
+            return web.post("/login", data={"csrf": token, "username": "owner", "password": PASSWORD}, follow_redirects=False)
+
+        page = sign_in()
+        shown = re.search(r'class="recovery-key">([^<]+)<', page.text).group(1)
+        self.assertIn("作废", page.text)
+        keys = vault.read(self.instance.database.parent)
+        self.assertIsNone(vault.open_box(keys["boxes"], "recovery", lost))
+        self.assertIsNotNone(vault.open_box(keys["boxes"], "recovery", shown))
+        token = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
+        self.assertEqual(web.post("/recovery-saved", data={"csrf": token}, follow_redirects=False).status_code, 303)
+        web.cookies.clear()
+        self.assertEqual(sign_in().status_code, 303)
+        self.assertEqual(vault.read(self.instance.database.parent)["boxes"], keys["boxes"])
 
     def test_damaged_missing_or_swapped_key_files_are_refused(self):
         self.own()
@@ -119,7 +257,9 @@ class VaultTests(unittest.TestCase):
         good = path.read_text(encoding="utf-8")
         keys = json.loads(good)
         weak = {**keys, "boxes": {"password": {**keys["boxes"]["password"], "n": 2}}}
-        for content in ("", "[]", "{", good[:-40], json.dumps(weak), json.dumps({**keys, "boxes": {}})):
+        odd = [{**keys, "boxes": {**keys["boxes"], "recovery": {**keys["boxes"]["recovery"], part: value}}}
+               for part, value in (("salt", 5), ("box", "%%"), ("nonce", ""), ("n", "131072"))]
+        for content in ("", "[]", "{", good[:-40], *map(json.dumps, (weak, {**keys, "boxes": {}}, {**keys, "boxes": {"password": keys["boxes"]["password"]}}, *odd))):
             with self.subTest(content=content[:20]):
                 path.write_text(content, encoding="utf-8")
                 with self.assertRaises(InstanceError):
@@ -130,18 +270,33 @@ class VaultTests(unittest.TestCase):
         # A half-written new file next to the good one does no harm.
         path.write_text(good, encoding="utf-8")
         path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
+        path.with_name(vault.NEW_KEY_FILE).chmod(0o666)
+        vault.confirm(path.parent)
+        self.assertEqual(path.stat().st_mode & 0o077, 0)
+        path.with_name(vault.NEW_KEY_FILE).write_text("{", encoding="utf-8")
         self.assertTrue(accounts.check_password(open_instance(self.path, "private"), "owner", PASSWORD))
         # The right key with another instance's name is not accepted either.
         path.write_text(json.dumps({**keys, "identifier": "0" * 24}), encoding="utf-8")
         with self.assertRaises(InstanceError):
             accounts.check_password(open_instance(self.path, "private"), "owner", PASSWORD)
 
-    def test_a_backup_opens_with_its_own_password_after_a_change(self):
+    def test_old_secrets_open_old_backups_only(self):
+        self.quick()
         recovery = self.own()
         backup.save(self.path, self.root / "saved", recovery)
-        self.assertIsNone(backup.renew(self.path, recovery, "another-long-password"))
+        for password in ("another-long-password", None):  # a new password, then only a new recovery key
+            newer = backup.renew(self.path, recovery if password else "another-long-password", password)
+            with self.assertRaisesRegex(InstanceError, "不对"):
+                backup.save(self.path, self.root / "refused", recovery)
+            recovery = newer
+        # Not even a key file from the backup opens the database of today.
+        old = vault.open_box(vault.read(self.root / "saved" / backup.ARCHIVE)["boxes"], "password", PASSWORD)
+        self.assertFalse(vault.opens(self.instance.database, old))
         with self.assertRaisesRegex(InstanceError, "不对"):
             backup.save(self.path, self.root / "refused", PASSWORD)
+        self.restart()
+        self.assertTrue(accounts.check_password(self.instance, "owner", "another-long-password"))
+        backup.save(self.path, self.root / "saved-2", recovery)
         backup.restore(self.root / "saved", self.root / "back", PASSWORD)
         self.assertTrue(accounts.check_password(open_instance(self.root / "back", "private"), "owner", PASSWORD))
 

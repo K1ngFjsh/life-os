@@ -41,6 +41,9 @@ class AccountsTests(unittest.TestCase):
         response = client.post("/setup", data=fields, headers={"Origin": instance.url}, follow_redirects=False)
         self.assertEqual(response.status_code, 200)
         self.assertRegex(response.text, r'class="recovery-key">([A-Z2-7]{4}-){7}[A-Z2-7]{4}<')
+        token = re.search(r'name="csrf" value="([a-f0-9]{64})"', response.text).group(1)
+        saved = client.post("/recovery-saved", data={"csrf": token}, headers={"Origin": instance.url}, follow_redirects=False)
+        self.assertEqual(saved.headers["location"], "/")
         return response
 
     def test_after_a_restart_the_owner_signs_in_once_and_sign_out_revokes_it(self):
@@ -115,7 +118,14 @@ class AccountsTests(unittest.TestCase):
     def test_claim_remains_consumed_if_the_local_key_file_cannot_be_removed(self):
         instance = open_instance(self.root / "cleanup", "private")
         client = self.browser(instance)
-        with patch.object(Path, "unlink", side_effect=PermissionError), self.assertLogs("app.accounts", level="WARNING"):
+        unlink = Path.unlink
+
+        def refuse(path, *args, **more):
+            if path == instance.claim_file:
+                raise PermissionError
+            return unlink(path, *args, **more)
+
+        with patch.object(Path, "unlink", refuse), self.assertLogs("app.accounts", level="WARNING"):
             self.setup_account(client, instance)
         self.assertTrue(instance.claim_file.exists())
         visitor = self.browser(instance)

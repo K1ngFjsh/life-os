@@ -35,6 +35,7 @@ class BackupTests(unittest.TestCase):
     def claim(self):
         key = self.instance.claim_file.read_text(encoding="ascii").strip()
         self.assertTrue(accounts.claim_owner(self.instance, key, "fictional-owner", self.password))
+        accounts.confirm_recovery(self.instance)
 
     def login(self, client, instance):
         response = client.get("/login")
@@ -114,7 +115,7 @@ class BackupTests(unittest.TestCase):
         self.claim()
         backup.save(self.source, self.archive, self.password)
         database = self.archive / backup.ARCHIVE / backup.SQLITE_FILE
-        key = vault.open_box(vault.read(database.parent), "password", self.password)
+        key = vault.open_box(vault.read(database.parent)["boxes"], "password", self.password)
         with closing(db.connect(database, key=key)) as conn, conn:
             conn.execute("PRAGMA application_id=0")
         with self.assertRaises(InstanceError):
@@ -178,7 +179,7 @@ class BackupTests(unittest.TestCase):
         # The recovery key can be renewed with the password, and a forgotten password replaced with the recovery key.
         result = run("new-recovery-key", restored)
         recovery = re.search(rb"([A-Z2-7]{4}-){7}[A-Z2-7]{4}", result.stdout).group().decode()
-        self.assertEqual(run("new-password", restored, typed="wrong\nanother-long-password\n").returncode, 1)
+        self.assertEqual(run("new-password", restored, typed="wrong-one\nanother-long-password\n").returncode, 1)
         self.assertEqual(run("new-password", restored, typed=recovery.lower().replace("-", " ") + "\nanother-long-password\n").returncode, 0)
         instance = open_instance(self.target, "private")
         self.assertFalse(accounts.check_password(instance, "fictional-owner", self.password))

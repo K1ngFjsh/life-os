@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from app.engine import protect_memory
 from app.instance import InstanceError, open_instance
 
 
@@ -20,6 +21,7 @@ def main(argv: list[str] | None = None, *, bind_host: str = "127.0.0.1") -> int:
         command.add_argument("--port", type=int, default=8000)
         command.add_argument("--data-dir", type=Path, required=command is private)
     args = parser.parse_args(argv)
+    protect_memory()
     with ExitStack() as stack:
         directory = args.data_dir
         if directory is None:

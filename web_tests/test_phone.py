@@ -46,6 +46,7 @@ def day(offset: int) -> str:
 def private(path: Path, **options):
     instance = open_instance(path, "private", **options)
     accounts.claim_owner(instance, instance.claim_file.read_text(encoding="ascii").strip(), "owner", PASSWORD)
+    accounts.confirm_recovery(instance)
     return instance
 
 

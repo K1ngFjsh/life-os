@@ -2,7 +2,7 @@
 
 The database is encrypted with a random data key. That key is never written down. keys.json holds it only in locked
 boxes, one for each secret that may open it: the owner's password, the recovery key, and before there is an owner the
-one-time setup key. Without one of these secrets nobody can read the database, and that includes LIFE-OS itself.
+one-time setup key. The setup key only ever opens an empty database: making the owner changes the data key. Without one of these secrets nobody can read the database, and that includes LIFE-OS itself.
 """
 from __future__ import annotations
 
@@ -11,12 +11,21 @@ import json
 import os
 import secrets
 from base64 import b32encode, b64decode, b64encode
+from contextlib import closing
 from pathlib import Path
+from threading import Lock
+
+from app import db
+from app.engine import sqlite3
 
 KEY_FILE = "keys.json"
 NEW_KEY_FILE = "keys.json.new"      # left behind only by a crash while saving
 VERSION = 1
 COST = {"n": 2 ** 17, "r": 8, "p": 1}  # scrypt: 128 MB and a fraction of a second for every guess
+
+DAMAGED = "钥匙文件 keys.json 缺失、已损坏，或来自更新的版本。没有它，数据库打不开。请用备份恢复。"
+APART = "数据库和钥匙文件 keys.json 不是同一份。请用备份恢复。"
+_one_at_a_time = Lock()
 
 
 class VaultError(ValueError):
@@ -24,7 +33,8 @@ class VaultError(ValueError):
 
 
 def _stretch(secret: str, salt: bytes, n: int, r: int, p: int) -> bytes:
-    return hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=256 * n * r, dklen=32)
+    with _one_at_a_time:  # Many wrong passwords at once must not take all the memory of a small computer.
+        return hashlib.scrypt(secret.encode("utf-8"), salt=salt, n=n, r=r, p=p, maxmem=256 * n * r, dklen=32)
 
 
 def _cipher(key: bytes):
@@ -38,10 +48,10 @@ def lock(data_key: bytes, slot: str, secret: str) -> dict:
     return {**COST, "salt": b64encode(salt).decode(), "nonce": b64encode(nonce).decode(), "box": b64encode(box).decode()}
 
 
-def open_box(keys: dict, slot: str, secret: str) -> bytes | None:
+def open_box(boxes: dict, slot: str, secret: str) -> bytes | None:
     """The data key, or None when this secret does not open this box."""
     from cryptography.exceptions import InvalidTag
-    box = keys["boxes"].get(slot)
+    box = boxes.get(slot)
     if box is None:
         return None
     if slot == "recovery":
@@ -53,34 +63,112 @@ def open_box(keys: dict, slot: str, secret: str) -> bytes | None:
         return None
 
 
+def _box_fits(box: dict) -> bool:
+    # The numbers come from a file, so they may not ask for endless memory or for next to no work.
+    return ((box["n"], box["r"], box["p"]) == tuple(COST.values())
+            and [len(b64decode(box[part], validate=True)) for part in ("salt", "nonce", "box")] == [16, 12, 48])
+
+
+def _check(keys: dict) -> None:
+    """Refuse a key file that is damaged, or that would leave nobody a way in."""
+    owner = {"password", "recovery"}
+    try:
+        fits = (keys["version"] == VERSION and isinstance(keys["identifier"], str) and len(keys["identifier"]) == 24
+                and set(keys["identifier"]) <= set("0123456789abcdef") and type(keys["format"]) is int and type(keys["confirmed"]) is bool
+                and set(keys["boxes"]) in ({"setup"}, owner) and ("next" not in keys or set(keys["next"]) == owner)
+                and all(_box_fits(box) for box in (*keys["boxes"].values(), *keys.get("next", {}).values())))
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise VaultError(DAMAGED) from error
+    if not fits:
+        raise VaultError(DAMAGED)
+
+
 def read(folder: Path) -> dict:
     try:
         keys = json.loads((folder / KEY_FILE).read_text(encoding="utf-8"))
-        boxes = keys["boxes"]
-        fits = (keys["version"] == VERSION and isinstance(keys["identifier"], str) and len(keys["identifier"]) == 24
-                and set(keys["identifier"]) <= set("0123456789abcdef") and type(keys["format"]) is int
-                and boxes and set(boxes) <= {"setup", "password", "recovery"}
-                # The numbers come from a file, so they may not ask for endless memory or for next to no work.
-                and all((box["n"], box["r"], box["p"]) == tuple(COST.values()) for box in boxes.values()))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        raise VaultError("钥匙文件 keys.json 缺失或已损坏。没有它，数据库打不开。请用备份恢复。") from error
-    if not fits:
-        raise VaultError("钥匙文件 keys.json 已损坏，或来自更新的版本。")
+    except (OSError, ValueError) as error:
+        raise VaultError(DAMAGED) from error
+    _check(keys)
     return keys
 
 
 def write(folder: Path, keys: dict) -> None:
     """Replace the key file in one step. After a crash there is the old one or the new one, never half of one."""
-    fd = os.open(folder / NEW_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    _check(keys)
+    (folder / NEW_KEY_FILE).unlink(missing_ok=True)
+    fd = os.open(folder / NEW_KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         json.dump(keys, handle, indent=1)
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(folder / NEW_KEY_FILE, folder / KEY_FILE)
+    if os.name == "posix":  # The new name has to survive a power cut too, before anyone is shown a new key.
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
 
-def new_keys(format_number: int, boxes: dict) -> dict:
-    return {"version": VERSION, "identifier": secrets.token_hex(12), "format": format_number, "boxes": boxes}
+def new_keys(format_number: int, boxes: dict, *, confirmed: bool = False) -> dict:
+    """confirmed: the owner has said that they wrote the recovery key down."""
+    return {"version": VERSION, "identifier": secrets.token_hex(12), "format": format_number, "confirmed": confirmed, "boxes": boxes}
+
+
+def owner_boxes(data_key: bytes, password: str, recovery: str) -> dict:
+    return {"password": lock(data_key, "password", password), "recovery": lock(data_key, "recovery", recovery)}
+
+
+def confirm(folder: Path) -> None:
+    write(folder, {**read(folder), "confirmed": True})
+
+
+def find(database: Path, secret: str, slots: tuple[str, ...], *, mode: str = "") -> tuple[bytes, dict] | None:
+    """The key that opens this database, with the key file as it should be from now on. None: the secret is wrong.
+
+    While the data key is being changed the file has two sets of boxes. After a crash only the database can tell which holds.
+    """
+    keys, matched = read(database.parent), False
+    for boxes in (keys["boxes"], keys.get("next", {})):
+        for slot in slots:
+            key = open_box(boxes, slot, secret)
+            if key is None:
+                continue
+            matched = True
+            if opens(database, key, mode=mode):
+                return key, {**{name: value for name, value in keys.items() if name != "next"}, "boxes": boxes}
+    if matched and "next" not in keys:
+        raise VaultError(APART)
+    return None
+
+
+def opens(database: Path, key: bytes, *, mode: str = "") -> bool:
+    with closing(db.connect(database, mode=mode, key=key)) as conn:
+        try:
+            conn.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+            return True
+        except sqlite3.OperationalError:
+            raise
+        except sqlite3.DatabaseError as error:
+            if "not a database" in str(error):
+                return False
+            raise
+
+
+def change_key(database: Path, key: bytes, keys: dict, new_key: bytes, boxes: dict) -> None:
+    """Encrypt the whole database again, so that no older key, box or backup opens it any more.
+
+    The new boxes are written beside the old ones first, and take their place last. SQLite changes the file as one
+    transaction, so after a crash it is under the old key or the new one, and `find` sees which.
+    """
+    with closing(db.connect(database, key=key)) as conn:
+        # Fails here, before anything has changed, when another program is using the database.
+        if conn.execute("PRAGMA journal_mode = DELETE").fetchone()[0] != "delete":
+            raise VaultError("数据库正在使用。请先停止 LIFE-OS。")
+        write(database.parent, {**keys, "next": boxes})
+        conn.execute(f"PRAGMA rekey = \"x'{new_key.hex()}'\"")
+    if not opens(database, new_key):
+        raise VaultError("没能换成新的钥匙。原来的密码仍然有效，请再试一次。")
 
 
 def recovery_key() -> str:

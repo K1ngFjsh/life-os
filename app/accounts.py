@@ -9,6 +9,7 @@ import time
 import traceback
 from contextlib import closing
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.concurrency import run_in_threadpool
@@ -20,7 +21,7 @@ from app import db, vault
 from app.instance import APPLICATION_ID, FORMAT, Instance, InstanceError
 from app.modules.access import repo as access
 from app.modules.phone import repo as phone
-from app.owner import hashed, is_owner
+from app.owner import hashed, is_named, is_owner, set_password
 
 # These paths use a key of their own instead of the owner's browser session.
 KEYED_PATHS = {"/mcp": "reader", "/api/inbox/": "writer"}
@@ -28,6 +29,7 @@ KEYED_PATHS = {"/mcp": "reader", "/api/inbox/": "writer"}
 APP_PATH = "/api/app/"
 SESSION_SECONDS = 14 * 24 * 3600
 MAX_FORM_BYTES = 512 * 1024
+_claiming = Lock()
 
 
 def _digest(token: str) -> str:
@@ -45,57 +47,97 @@ def owner_exists(instance: Instance) -> bool:
 
 def claim_owner(instance: Instance, claim: str, username: str, password: str) -> str | None:
     """Make the first owner and open the database. Returns the recovery key, which is shown once and kept nowhere."""
-    if instance.mode != "private" or not claim or len(claim) > 128:
-        return None
     username = username.strip()
-    if not 1 <= len(username) <= 80 or not 12 <= len(password) <= 1024:
+    if (instance.mode != "private" or not claim or len(claim) > 128
+            or not 1 <= len(username) <= 80 or not 12 <= len(password) <= 1024):
         return None
-    folder = instance.database.parent
+    with _claiming:
+        return _claim(instance, claim, username, password)
+
+
+def _claim(instance: Instance, claim: str, username: str, password: str) -> str | None:
+    folder, database = instance.database.parent, instance.database
     keys = vault.read(folder)
-    data_key = vault.open_box(keys, "setup", claim)
-    if data_key is None:
+    first_key = vault.open_box(keys["boxes"], "setup", claim)
+    if first_key is None:
         return None
     recovery = vault.recovery_key()
-    boxes = {"password": vault.lock(data_key, "password", password), "recovery": vault.lock(data_key, "recovery", recovery)}
-    with closing(db.connect(instance.database, key=data_key)) as conn, conn:
+    if vault.opens(database, first_key):
+        # The setup key was in a readable file, and a disk may keep deleted files. From here on it opens nothing.
+        data_key = secrets.token_bytes(32)
+        with closing(db.connect(database, key=first_key)) as conn:
+            if not _unclaimed(conn, claim):
+                return None
+        boxes = vault.owner_boxes(data_key, password, recovery)
+        vault.change_key(database, first_key, {name: value for name, value in keys.items() if name != "next"}, data_key, boxes)
+    else:
+        # An earlier try stopped after the change of key. The password typed then is the only way on.
+        data_key = vault.open_box(keys.get("next", {}), "password", password)
+        if data_key is None and "next" in keys:
+            raise vault.VaultError("上次设置停在一半。请填写上次用的密码再试。数据库还是空的，也可以换一个空目录重新开始。")
+        if data_key is None or not vault.opens(database, data_key):
+            raise vault.VaultError(vault.APART)
+        boxes = {**keys["next"], "recovery": vault.lock(data_key, "recovery", recovery)}
+    with closing(db.connect(database, key=data_key)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT claim_digest FROM instance_info WHERE id = 1").fetchone()
-        made = bool(row and row[0]) and hmac.compare_digest(row[0], _digest(claim))
-        if made:
-            # First the boxes, then the owner. After a crash between the two the setup key still works.
-            vault.write(folder, {**keys, "boxes": {**keys["boxes"], **boxes}})
+        if _unclaimed(conn, claim):
             conn.execute("INSERT INTO instance_owner VALUES (1, ?, ?, ?, ?)", (username, *hashed(password)))
             conn.execute("UPDATE instance_info SET claim_digest=NULL WHERE id=1")
-        # Not made: someone else was first, or an earlier run stopped just before the last step. The owner's boxes stay.
-        kept = vault.read(folder)
-    vault.write(folder, {**kept, "boxes": {slot: box for slot, box in kept["boxes"].items() if slot != "setup"}})
+        elif not is_owner(conn, username, password):
+            return None
+    vault.write(folder, {**{name: value for name, value in keys.items() if name != "next"}, "confirmed": False, "boxes": boxes})
     # The setup key is already worthless even when local permissions prevent removal.
     try:
         instance.claim_file.unlink(missing_ok=True)
     except OSError:
         logging.getLogger(__name__).warning("认领码已经作废。请从实例目录手动删除认领码文件。")
-    if not made:
-        return None
-    db.set_key(instance.database, data_key)
+    db.set_key(database, data_key)
     return recovery
+
+
+def _unclaimed(conn, claim: str) -> bool:
+    row = conn.execute("SELECT claim_digest FROM instance_info WHERE id = 1").fetchone()
+    return bool(row and row[0]) and hmac.compare_digest(row[0], _digest(claim))
+
+
+def new_recovery(instance: Instance, password: str) -> str | None:
+    """Called at a sign-in on the web. A recovery key that nobody confirmed may never have been seen, so make another."""
+    keys = vault.read(instance.database.parent)
+    if keys["confirmed"]:
+        return None
+    recovery = vault.recovery_key()
+    data_key = vault.open_box(keys["boxes"], "password", password)
+    if data_key is None:
+        return None
+    vault.write(instance.database.parent, {**keys, "boxes": {**keys["boxes"], "recovery": vault.lock(data_key, "recovery", recovery)}})
+    return recovery
+
+
+def confirm_recovery(instance: Instance) -> None:
+    vault.confirm(instance.database.parent)
 
 
 def check_password(instance: Instance, username: str, password: str) -> bool:
     """Check the owner's sign-in. The first one after a start also opens the encrypted database."""
     if not 1 <= len(username) <= 80 or not 1 <= len(password) <= 1024:
         return False
-    data_key = None
-    if db.is_locked(instance.database):
-        data_key = vault.open_box(vault.read(instance.database.parent), "password", password)
-        if data_key is None:
+    if not db.is_locked(instance.database):
+        with closing(db.connect(instance.database)) as conn:
+            return is_owner(conn, username, password)
+    found = vault.find(instance.database, password, ("password",))
+    if found is None:
+        return False
+    data_key, keys = found
+    with closing(db.connect(instance.database, key=data_key)) as conn, conn:
+        check_identity(conn, instance)
+        if not is_named(conn, username):
             return False
-    with closing(db.connect(instance.database, key=data_key)) as conn:
-        if not is_owner(conn, username, password):
-            return False
-        if data_key is not None:
-            check_identity(conn, instance)
-    if data_key is not None:
-        db.set_key(instance.database, data_key)
+        if not is_owner(conn, None, password):
+            # A change of password stopped before its last step. The box that just opened is the newer truth.
+            set_password(conn, password)
+    if keys != vault.read(instance.database.parent):
+        vault.write(instance.database.parent, keys)
+    db.set_key(instance.database, data_key)
     return True
 
 
@@ -104,7 +146,7 @@ def check_identity(conn, instance: Instance) -> None:
     row = conn.execute("SELECT mode, identifier FROM instance_info WHERE id=1").fetchone()
     if (conn.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID or conn.execute("PRAGMA user_version").fetchone()[0] != FORMAT
             or tuple(row or ()) != ("private", instance.identifier)):
-        raise InstanceError("数据库和钥匙文件 keys.json 不是同一份。请用备份恢复。")
+        raise InstanceError(vault.APART)
 
 
 def issue_session(response: Response, request: Request, instance: Instance) -> None:
@@ -116,6 +158,16 @@ def issue_session(response: Response, request: Request, instance: Instance) -> N
         conn.execute("INSERT INTO instance_sessions VALUES (?, ?)", (_digest(token), now + SESSION_SECONDS))
     response.set_cookie(_session_cookie(instance), token, max_age=SESSION_SECONDS, path="/",
                         secure=request.url.scheme == "https", httponly=True, samesite="strict")
+    # A form in this same answer already belongs to the new session.
+    request.state.csrf = _csrf(instance, request.cookies.get(_seed_cookie(instance), ""), token)
+
+
+def _seed_cookie(instance: Instance) -> str:
+    return "lifeos_browser_" + instance.identifier
+
+
+def _csrf(instance: Instance, seed: str, session: str) -> str:
+    return hmac.digest(instance.csrf_key, (seed + "|" + session).encode("utf-8"), "sha256").hex()
 
 
 def logout(response: Response, request: Request, instance: Instance) -> None:
@@ -270,12 +322,12 @@ class InstanceSecurity:
             return await self.app(scope, receive, private_send)
         session = request.cookies.get(_session_cookie(instance), "")
         request.state.user = _user(instance, session) if instance.mode == "private" else None
-        seed_name = "lifeos_browser_" + instance.identifier
+        seed_name = _seed_cookie(instance)
         seed = request.cookies.get(seed_name, "")
         fresh = len(seed) != 64 or any(char not in "0123456789abcdef" for char in seed)
         if fresh:
             seed = secrets.token_hex(32)
-        csrf = hmac.digest(instance.csrf_key, (seed + "|" + session).encode("utf-8"), "sha256").hex()
+        csrf = _csrf(instance, seed, session)
         request.state.csrf = csrf
         downstream_receive = receive
         if request.method not in {"GET", "HEAD", "OPTIONS"}:

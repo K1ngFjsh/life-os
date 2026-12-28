@@ -379,7 +379,7 @@ class AccessTests(unittest.TestCase):
     def archived(self, name):
         """The database of a backup, opened the way a restore opens it."""
         path = self.root / name / backup.ARCHIVE
-        return closing(db.connect(path / backup.SQLITE_FILE, key=vault.open_box(vault.read(path), "password", PASSWORD)))
+        return closing(db.connect(path / backup.SQLITE_FILE, key=vault.open_box(vault.read(path)["boxes"], "password", PASSWORD)))
 
     def test_previous_format_upgrades_only_in_the_restored_copy(self):
         old = self.format_1()

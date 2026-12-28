@@ -3,10 +3,11 @@
 {% block content %}
 {% if recovery %}
 <h1>抄下恢复钥匙</h1>
+{% if again %}<p role="status">上次的恢复钥匙没有确认抄下来。这是新的一把，之前那把已经作废。</p>{% endif %}
 <p>数据库已经加密，用你的密码打开。忘记密码时，只有这把恢复钥匙能打开它。<strong>两样都丢了，数据就找不回来。</strong></p>
 <p><code class="recovery-key">{{ recovery }}</code></p>
-<p>请写在纸上，或存进密码管理器，不要放在这台电脑的文件里。离开本页后不会再显示。</p>
-<p><a class="button" href="/">我已经抄好</a></p>
+<p>请写在纸上，或存进密码管理器，不要放在这台电脑的文件里。离开本页后不会再显示。没有确认的话，下次登录会换一把新的。</p>
+<form method="post" action="/recovery-saved">{{ csrf_field(request) }}<button type="submit">我已经抄好</button></form>
 {% else %}
 <h1>创建本机账户</h1>
 <p>打开启动终端显示的认领码文件。输入其中的认领码，即可设置这个实例的用户名和密码。密码也用来打开加密的数据库。</p>
