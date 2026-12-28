@@ -79,6 +79,8 @@ Each person runs their own database. Start with the seven built-in modules, buil
 
 **Closet and knowledge map** · Record your clothes and the things you bring on trips. Trips, cities, restaurants, reminders and clothes are linked automatically, and you can add links yourself. See [the knowledge map guide](docs/knowledge-map.en.md).
 
+**Thinking ahead (想在前面)** · Finds patterns in your own past records and tells you early which wine is running out, which chore you tend to do late, and what to bring on a trip. A pattern must first guess your past records well before it speaks, and it always lists what it used. See [the guide](docs/ahead.en.md).
+
 **On the roadmap**
 
 1. Support questions across modules and natural language entry. Ask for confirmation before changing important records.

@@ -37,6 +37,11 @@
     {% if not total %}<p class="attention-empty">暂无待处理的还款或提醒。</p>{% endif %}
   </section>
 
+  {% if ahead %}<section class="attention-panel" data-module="ahead" aria-labelledby="ahead-title">
+    <h2 id="ahead-title">想在前面</h2>
+    <a class="attention-row" href="{{ '/ahead' if ahead.rule != 'trip' else ahead.page }}"><span><b>{{ ahead.title|visible }}</b><small>{{ ahead.why|visible }}</small></span><em>看看</em></a>
+  </section>{% endif %}
+
   <div class="home-body">
     <nav class="dash-grid" aria-label="模块导航">
       {% for slug, name in navigation %}{% set tile = tiles[slug] %}

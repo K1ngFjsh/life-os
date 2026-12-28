@@ -14,8 +14,8 @@ Every trip, city, restaurant, visit, wine, reminder, card, news item, garment an
 
 There are two kinds of links:
 
-- **From a record**: the cities of a trip, the city of a restaurant, the restaurant of a visit, the wine you drank there. These follow the record and cannot be removed on their own.
-- **Added by you**: who came along, a reminder for a trip, what you packed, what you forgot, what something is about, same thing, related. You can remove these at any time.
+- **From a record**: the cities of a trip, the city of a restaurant, the restaurant of a visit, the wine you drank there. Also what records of one module share: the type, producer, region and grape of a wine, the cuisine of a restaurant, the purpose of a trip, the topic of a news item. Two wines from one region meet at that region. The whole text is compared, so "Cabernet, Merlot" is one value and is not split. These follow the record and cannot be removed on their own.
+- **Added by you**: who came along, a reminder for a trip, what you packed, whether you used it, what you forgot, what something is about, same thing, related. You can remove these at any time.
 
 Open anything to see what it is linked to, and what is one step further. For example, from a trip to its city, and on to the restaurants in that city.
 
@@ -27,7 +27,7 @@ Open anything to see what it is linked to, and what is one step further. For exa
 
 ## Not there yet
 
-- No packing list from weather and dates.
+- LIFE-OS does not look up the weather. The trip list uses the lowest temperature you type. See [Thinking ahead](ahead.en.md).
 - No links suggested by an AI. The database already requires your approval before such a link counts.
 - No graphic view and no export to Obsidian.
 - No closet or map screens in the phone app.

@@ -130,8 +130,8 @@ class ClosetAndLinksTests(unittest.TestCase):
 
     def test_an_ai_sees_a_link_only_when_both_ends_are_open(self):
         trip = str(self.sql("SELECT id FROM trips WHERE title = '折云港周末散步'")[0][0])
-        self.assertEqual(self.ask({"travel"}, "travel", trip), [])
-        self.assertEqual({item["label"] for item in self.ask({"travel", "places"}, "travel", trip)}, {"折云港", "灯贝镇"})
+        self.assertEqual({item["label"] for item in self.ask({"travel"}, "travel", trip)}, {"休闲"})  # Its own purpose.
+        self.assertEqual({item["label"] for item in self.ask({"travel", "places"}, "travel", trip)}, {"休闲", "折云港", "灯贝镇"})
         with self.assertRaises(reader.NotGranted):
             self.ask({"places"}, "travel", trip)
         everything = set(access.READABLE) - {access.HEALTH}

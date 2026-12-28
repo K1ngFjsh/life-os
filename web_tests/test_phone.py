@@ -804,8 +804,8 @@ class UpgradeTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
-    def test_formats_1_to_3_upgrade_only_in_the_restored_copy(self):
-        for version in (1, 2, 3):
+    def test_older_formats_upgrade_only_in_the_restored_copy(self):
+        for version in (1, 2, 3, 4):
             with self.subTest(version=version):
                 old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
                 with patch.object(instances, "MODULES", instances.FORMATS[version]):

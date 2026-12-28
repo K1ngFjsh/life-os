@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import accounts, db, mcp_server
 from app.modules.access import routes as access_routes
+from app.modules.ahead import repo as ahead_repo
 from app.modules.cards import repo as cards_repo
 from app.modules.links import repo as links_repo
 from app.modules.phone import routes as phone_routes
@@ -84,6 +85,7 @@ def _dashboard(today: date) -> dict:
             "FROM training_sessions ORDER BY day DESC, id DESC LIMIT 1").fetchone()
         clothes = conn.execute("SELECT coalesce(sum(qty), 0), coalesce(sum(CASE WHEN status <> 'ready' THEN qty END), 0), "
                                "(SELECT count(*) FROM belongings) FROM garments").fetchone()
+        ahead = ahead_repo.predictions(conn, today)
         news_count = conn.execute("SELECT count(*) FROM news_items").fetchone()[0]
         news = conn.execute("""
             SELECT id, title, source FROM news_items ORDER BY published_at DESC, id DESC LIMIT 1
@@ -142,9 +144,10 @@ def _dashboard(today: date) -> dict:
         "wardrobe": Tile(clothes[0], "件", f"在洗或借出 {clothes[1]} 件 · 随身物品 {clothes[2]} 样"
                          if clothes[0] or clothes[2] else "记下衣服和出门要带的东西"),
         "links": Tile(link_total, "条连接", f"连起 {thing_total} 样东西" if thing_total else "记录之间的关系会列在这里"),
+        "ahead": Tile(len(ahead), "条建议", ahead[0]["title"] if ahead else "记录够多、猜得准时才会开口"),
         "news": Tile(news_count, "篇", news["source"] if news else "还未收录新闻"),
     }
-    return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts)
+    return dict(tiles=tiles, trip=trip, news=news, card_alerts=card_alerts, reminder_alerts=reminder_alerts, ahead=ahead[0] if ahead else None)
 
 
 def create_app(instance) -> FastAPI:

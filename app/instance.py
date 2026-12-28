@@ -18,10 +18,11 @@ APP = Path(__file__).resolve().parent
 FORMAT_1_MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
 FORMAT_2_MODULES = (*FORMAT_1_MODULES, "approvals", "pending", "training", "access")
 FORMAT_3_MODULES = (*FORMAT_2_MODULES, "phone")
-MODULES = (*FORMAT_3_MODULES, "wardrobe", "links")
+FORMAT_4_MODULES = (*FORMAT_3_MODULES, "wardrobe", "links")
+MODULES = (*FORMAT_4_MODULES, "ahead")
 APPLICATION_ID = 0x4C4F5331
-FORMAT = 4
-FORMATS = {1: FORMAT_1_MODULES, 2: FORMAT_2_MODULES, 3: FORMAT_3_MODULES, FORMAT: MODULES}
+FORMAT = 5
+FORMATS = {1: FORMAT_1_MODULES, 2: FORMAT_2_MODULES, 3: FORMAT_3_MODULES, 4: FORMAT_4_MODULES, FORMAT: MODULES}
 SQLITE_FILE = "space.sqlite3"
 CLAIM_FILE = "setup-key.txt"
 AUTH_SCHEMA = """
@@ -115,16 +116,17 @@ def module_schemas(modules: tuple[str, ...]) -> str:
 def upgrade(conn: sqlite3.Connection) -> None:
     """Add the tables introduced after this database was made. Existing tables and rows are left as they are.
 
-    Every older record also gets its place in 知识图谱, in the same transaction.
+    Every older record also gets its place in 知识图谱 and its links, in the same transaction.
     """
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version == FORMAT or version not in FORMATS:
         return
     added = tuple(name for name in MODULES if name not in FORMATS[version])
+    fill = [(APP / "modules" / name / "backfill.sql").read_text(encoding="utf-8") for name in ("links", "ahead") if name in added]
     try:
-        conn.executescript("BEGIN IMMEDIATE;\n" + module_schemas(added) + "\n"
-                           + (APP / "modules" / "links" / "backfill.sql").read_text(encoding="utf-8"))
-        _join_cities(conn)
+        conn.executescript("BEGIN IMMEDIATE;\n" + "\n".join((module_schemas(added), *fill)))
+        if "links" in added:
+            _join_cities(conn)
         conn.execute(f"PRAGMA user_version = {FORMAT}")
         conn.commit()
     except sqlite3.Error:

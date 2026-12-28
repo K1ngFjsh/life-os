@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
 from app import db
+from app.modules.ahead.repo import together
 from app.modules.links import repo
 from app.web import render
 
@@ -28,7 +29,7 @@ def _facts(conn, thing_id: int, query: str) -> dict | None:
     near = {link["id"] for link in links}
     found = repo.search(conn, query, limit=20) if query else []
     return {
-        "thing": thing, "links": links, "names": repo.unlinked_people(conn, thing),
+        "thing": thing, "links": links, "names": repo.unlinked_people(conn, thing), "together": together(conn, thing),
         "further": [item for item in repo.related(conn, thing_id, 2) if item["step"] == 2 and item["id"] not in near],
         "found": [{**item, "choices": repo.choices(conn, thing["kind"], item["kind"])} for item in found if item["id"] != thing_id],
         "own": thing["kind"] in repo.OWN_KINDS, "page": repo.owner_page(thing),

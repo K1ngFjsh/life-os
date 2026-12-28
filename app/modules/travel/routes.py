@@ -7,6 +7,7 @@ from app.modules.travel import repo
 from app.web import render
 
 router = APIRouter()
+PURPOSES = {"leisure": "休闲", "work": "工作", "family": "家庭", "other": "其他"}
 
 
 def page(request: Request, error: str = "", status: int = 200):
@@ -19,7 +20,7 @@ def page(request: Request, error: str = "", status: int = 200):
     visible = [trip for trip in trips if selected == "all" or
                (trip["end_date"] >= today) == (selected == "planned")]
     return render(request, "travel.html", trips=visible, total=len(trips), views=views,
-                  selected=selected, today=today, error=error, status_code=status)
+                  selected=selected, purposes=PURPOSES, today=today, error=error, status_code=status)
 
 
 @router.get("/travel")
@@ -28,7 +29,8 @@ def index(request: Request):
 
 
 @router.post("/travel/trips")
-def trip(request: Request, title: str = Form(""), start_date: str = Form(""), end_date: str = Form("")):
+def trip(request: Request, title: str = Form(""), start_date: str = Form(""), end_date: str = Form(""),
+         purpose: str = Form("leisure")):
     title = title.strip()
     if not 1 <= len(title) <= 160:
         return page(request, "请输入 1 至 160 个字符的行程名称。", 400)
@@ -38,7 +40,9 @@ def trip(request: Request, title: str = Form(""), start_date: str = Form(""), en
         return page(request, "请选择有效的出发和结束日期。", 400)
     if end < start:
         return page(request, "结束日期不能早于出发日期。", 400)
-    repo.create_trip({"title": title, "start_date": start.isoformat(), "end_date": end.isoformat()})
+    if purpose not in PURPOSES:
+        return page(request, "请选择行程的目的。", 400)
+    repo.create_trip({"title": title, "start_date": start.isoformat(), "end_date": end.isoformat(), "purpose": purpose})
     return RedirectResponse("/travel", status_code=303)
 
 

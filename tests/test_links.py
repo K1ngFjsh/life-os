@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import db, places
-from app.instance import APP, FORMAT_3_MODULES, MODULES, module_schemas, upgrade
+from app.instance import APP, FORMAT, FORMAT_3_MODULES, MODULES, module_schemas, upgrade
 from app.modules.dining import repo as dining
 from app.modules.links import repo
 from app.modules.travel import repo as travel
@@ -18,7 +18,7 @@ CORE = (APP / "core" / "schema.sql").read_text(encoding="utf-8")
 
 
 def trip(title="下周去香港", **more) -> int:
-    return travel.create_trip({"title": title, "start_date": "2027-01-05", "end_date": "2027-01-07", "purpose": "work", **more})
+    return travel.create_trip({"title": title, "start_date": "2027-01-05", "end_date": "2027-01-07", "purpose": "other", **more})
 
 
 class Base(unittest.TestCase):
@@ -204,7 +204,7 @@ class UpgradeTests(Base):
             before = [tuple(map(tuple, conn.execute(f"SELECT * FROM {table}"))) for table in ("trips", "cities", "restaurants", "visits")]
             upgrade(conn)
             self.assertEqual(before, [tuple(map(tuple, conn.execute(f"SELECT * FROM {table}"))) for table in ("trips", "cities", "restaurants", "visits")])
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 4)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], FORMAT)
             shape = conn.execute("SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
         upgraded = self.rows(RECORD_LINKS)
         self.assertEqual(len(upgraded), 7)  # three cities in a country, two trips, one restaurant, one visit

@@ -4,7 +4,7 @@
 {% block content %}
 <header class="module-heading">
   <div><h1>{{ thing.label|visible }}</h1><p>{{ kinds[thing.kind] }} <span>·</span> {{ links|length }} 条连接</p></div>
-  <div class="module-actions">{% if page %}<a class="module-link" href="{{ page }}">打开原记录</a>{% endif %}<a class="module-link" href="/links">返回知识图谱</a></div>
+  <div class="module-actions">{% if thing.kind == 'trip' %}<a class="module-link" href="/ahead/trip/{{ thing.row_id }}">出门清单</a>{% endif %}{% if page %}<a class="module-link" href="{{ page }}">打开原记录</a>{% endif %}<a class="module-link" href="/links">返回知识图谱</a></div>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
@@ -18,10 +18,16 @@
   </tbody></table></div>
   {% else %}<p class="muted">还没有连接。</p>{% endif %}
 </section>
+{% if together %}
+<section class="ledger" aria-labelledby="together">
+  <h2 id="together">常在一起</h2>
+  <ul class="stop-sequence">{% for item in together %}<li><a href="/links/{{ item.id }}">{{ item.label|visible }}</a> {{ item.words }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if further %}
 <section class="ledger" aria-labelledby="further">
   <h2 id="further">再远一步</h2>
-  <ul class="stop-sequence">{% for item in further %}<li><a href="/links/{{ item.id }}">{{ item.label|visible }}</a> {{ kinds[item.kind] }}</li>{% endfor %}</ul>
+  <ul class="stop-sequence">{% for item in further[:40] %}<li><a href="/links/{{ item.id }}">{{ item.label|visible }}</a> {{ kinds[item.kind] }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 {% if names %}

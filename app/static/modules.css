@@ -262,3 +262,27 @@
 .link-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--soft-line); }
 .link-row .link-target { flex: 2 1 180px; margin: 0 0 9px; overflow-wrap: anywhere; }
 .thing-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 想在前面. Each card takes the color of the module it is about. */
+.ahead-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 16px; padding: clamp(15px, 2vw, 21px); background: white; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 14px; }
+.ahead-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--tint); color: var(--accent); }
+.ahead-icon svg { width: 24px; height: 24px; }
+.ahead-body h2 { margin: 0 0 5px; font-size: 1.22rem; }
+.ahead-body p { margin: 0 0 9px; }
+.ahead-body ul, .plain-list { margin: 0 0 9px; padding-left: 1.2em; font-size: .9rem; }
+.ahead-actions, .ahead-actions form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ahead-actions { margin-top: 11px; }
+.ahead-settings { margin-top: 24px; }
+.ahead-list { display: grid; margin: 0 0 13px; padding: 0; list-style: none; }
+.ahead-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--soft-line); }
+.trip-plan { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 15px; align-items: start; }
+.pack-list { margin: 15px 0; padding: 0; list-style: none; }
+.pack-item { display: flex; align-items: flex-start; gap: 11px; padding: 10px 0; border-top: 1px solid var(--soft-line); cursor: pointer; }
+.pack-item input { flex: none; margin-top: 5px; }
+.pack-item small { display: block; margin-top: 2px; color: var(--muted); font-size: .83rem; }
+.worn-boxes { display: flex; flex-wrap: wrap; gap: 0 20px; width: 100%; }
+.worn-boxes .tick { margin-top: 0; }
+@media (max-width: 760px) { .trip-plan { grid-template-columns: 1fr; } .ahead-card { grid-template-columns: 1fr; gap: 10px; } }
+.worn-panel { margin-bottom: 20px; }
+.worn-panel > summary { color: var(--accent); font-weight: 600; cursor: pointer; }
+.worn-panel > form { margin-top: 13px; }

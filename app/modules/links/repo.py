@@ -10,12 +10,15 @@ from app import db
 from app.places import plain
 
 # These follow from a module's own record, so they change only when that record does.
-RECORD_RELS = ("goes_to", "located_in", "visit_of", "drank")
+RECORD_RELS = ("goes_to", "located_in", "visit_of", "drank", "trait")
 OWN_KINDS = {"person": "people", "note": "notes"}  # kept only here
 KINDS = {
     "trip": "行程", "city": "城市", "country": "国家或地区", "restaurant": "餐厅", "visit": "到访", "bottle": "酒",
     "reminder": "提醒", "card": "信用卡", "garment": "衣物", "belonging": "随身物品", "news": "新闻", "person": "人物", "note": "笔记",
+    "wine_type": "酒的类型", "producer": "酒庄", "region": "产区", "grape": "品种", "cuisine": "菜系", "purpose": "出行目的", "topic": "新闻主题",
 }
+# Shared by several records. They have no record of their own, so an AI reads them only as links.
+TRAITS = ("wine_type", "producer", "region", "grape", "cuisine", "purpose", "topic")
 # How the modules offered to an AI number their records.
 RECORD_IDS = {"garment": "garment-{}", "belonging": "belonging-{}", "city": "city-{}", "country": "country-{}"}
 MAX_LINKS = 200
@@ -202,7 +205,7 @@ def link_person(conn, thing_id: int, name: str) -> None:
 
 def record_id(thing: dict) -> str | None:
     """The number under which the AI can read this thing with get_record. A visit is read with its restaurant."""
-    if thing["kind"] == "visit":
+    if thing["kind"] == "visit" or thing["kind"] in TRAITS:
         return None
     return RECORD_IDS.get(thing["kind"], "{}").format(thing["row_id"]) if thing["row_id"] is not None else str(thing["id"])
 
@@ -215,12 +218,15 @@ def by_record(conn, module: str, identifier: str) -> dict | None:
     elif module in OWN_KINDS.values():
         row = conn.execute("SELECT * FROM things WHERE module = ? AND CAST(id AS TEXT) = ?", (module, identifier)).fetchone()
     else:
-        row = conn.execute("SELECT * FROM things WHERE module = ? AND row_id = ? AND kind <> 'visit'", (module, identifier)).fetchone()
+        row = conn.execute("SELECT * FROM things WHERE module = ? AND row_id = ? AND kind <> 'visit' "
+                           "AND kind NOT IN (SELECT value FROM json_each(?))", (module, identifier, json.dumps(TRAITS))).fetchone()
     return dict(row) if row else None
 
 
 def owner_page(thing: dict) -> str | None:
     """Where the owner reads and changes the record itself."""
+    if thing["kind"] in TRAITS:
+        return None
     if thing["kind"] == "news":
         return "/news/items/" + quote(thing["row_id"], safe="")
     return "/" + thing["module"] if thing["module"] in {"travel", "dining", "cellar", "remind", "cards", "wardrobe"} else None

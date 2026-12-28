@@ -65,7 +65,7 @@ TZ=Asia/Hong_Kong uv run --locked python -m app.server serve --data-dir ../life-
 
 一次改动和它的记录同时写入。中途断电或断网时，要么两者都有，要么都没有。手机重发同一个请求，不会改两次。
 
-## 升级旧数据到格式 4
+## 升级旧数据到格式 5
 
 手机应用、衣柜和知识图谱需要新的数据格式。旧目录不会被改动，升级发生在恢复出来的新目录里。先停止旧服务，再运行：
 
@@ -75,6 +75,6 @@ uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-for
 uv run --locked python -m app.server serve --data-dir ../life-os-format-4 --port 8001
 ```
 
-格式 1、2、3 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
+格式 1 至 4 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
 
-**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开格式 4。
+**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开格式 5。

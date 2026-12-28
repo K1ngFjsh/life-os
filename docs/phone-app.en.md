@@ -65,7 +65,7 @@ Every change made from the phone leaves a record, including what was there befor
 
 A change and its record are written together. After a power cut or a lost connection you have both or neither. If the phone sends the same request again, it is not applied twice.
 
-## Upgrade older data to format 4
+## Upgrade older data to format 5
 
 The phone app, the closet and the knowledge map need the new data format. The upgrade happens in a restored copy and leaves the old directory unchanged. Stop the old service first, then run:
 
@@ -75,6 +75,6 @@ uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-for
 uv run --locked python -m app.server serve --data-dir ../life-os-format-4 --port 8001
 ```
 
-Formats 1, 2 and 3 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
+Formats 1 to 4 all upgrade directly. Existing records are linked into the [knowledge map](knowledge-map.en.md) automatically. AI keys and phone sign-ins are not carried over. Issue new keys and sign in again.
 
-**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 4.
+**To go back**, stop the service, return to the old code and start it with the original directory. Anything added after the upgrade is not in that directory, and the old version cannot open format 5.

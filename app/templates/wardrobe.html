@@ -16,6 +16,15 @@
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if everything and not category %}
+<details class="entry-panel worn-panel"{% if day != today or message == '已记下穿了什么。' %} open{% endif %}><summary>记下{{ '今天' if day == today else day }}穿了什么</summary>
+  <form class="compact-entry" method="get" action="/wardrobe"><label class="field">日期<input type="date" name="day" value="{{ day }}" max="{{ today }}"></label><button class="secondary" type="submit">换一天</button></form>
+  <form class="stack" method="post" action="/wardrobe/worn">{{ csrf_field(request) }}<input type="hidden" name="day" value="{{ day }}">
+    <div class="worn-boxes">{% for item in everything %}<label class="tick"><input type="checkbox" name="garment" value="{{ item.id }}"{% if item.id in worn %} checked{% endif %}> {{ item.name }}</label>{% endfor %}</div>
+    <button type="submit">保存</button></form>
+  <p class="muted">记得越久，LIFE-OS 越知道哪些衣服常一起穿，出门清单也会先挑常穿的。</p>
+</details>
+{% endif %}
 <section aria-labelledby="garments">
   <h2 class="section-title" id="garments">衣物</h2>
   <nav class="filter-pills" aria-label="按种类筛选"><a href="/wardrobe"{% if not category %} aria-current="true"{% endif %}>全部</a>
@@ -27,6 +36,7 @@
         <span class="record-status{% if item.status != 'ready' %} is-neutral{% endif %}">{{ words.garment.status[item.status] }}</span></div>
       <h2>{{ item.name }}{% if item.qty > 1 %} × {{ item.qty }}{% endif %}</h2>
       <p class="record-stat">{{ [words.garment.warmth[item.warmth] if item.warmth, words.garment.formality[item.formality] if item.formality, '下雨天用' if item.for_rain, item.place]|select|join(' · ') or '还没填保暖程度和正式程度' }}</p>
+      {% if item.id in times %}<p class="muted">穿过 {{ times[item.id].days }} 天 · 最近 {{ times[item.id].last }}</p>{% endif %}
       {{ editor('garment', item) }}
     </article>
   {% else %}<p class="module-empty">还没有衣物。先记几件常穿的就够用。</p>{% endfor %}
