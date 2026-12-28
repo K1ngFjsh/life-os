@@ -1,10 +1,10 @@
 -- 知识图谱: what exists and how it is connected. Every module keeps its own tables, and this layer points at them.
 
--- One row per thing. A trip or a shirt points back to its module's row; a person or a note lives only here.
+-- One row per thing. A trip or a shirt points back to its module's row; a person comes from the names written in trips and visits.
 CREATE TABLE IF NOT EXISTS things (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     kind       TEXT NOT NULL,
-    row_id     TEXT,                          -- NULL for a person or a note
+    row_id     TEXT,                          -- NULL for a note, the name in lower case for a person
     module     TEXT NOT NULL,                 -- the AI permission that covers this thing
     label      TEXT NOT NULL,
     note       TEXT,
@@ -320,4 +320,55 @@ BEGIN
            (SELECT id FROM things WHERE kind = 'bottle' AND row_id = CAST(NEW.bottle_id AS TEXT)), 'confirmed', 'record'
     WHERE NEW.bottle_id IS NOT NULL
     ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+END;
+
+-- People have no table of their own. They come from the names written in trips and visits, one thing for each name.
+CREATE VIEW IF NOT EXISTS record_people (kind, row_id, name) AS
+SELECT 'trip', r.id, trim(j.value) FROM trips r, json_each('[' || replace(json_quote(replace(replace(replace(replace(replace(replace(replace(replace(r.companions, ',', '、'), '，', '、'), ';', '、'), '；', '、'), '/', '、'), '&', '、'), '＆', '、'), char(10), '、')), '、', '","') || ']') j
+    WHERE r.companions <> '' AND length(trim(j.value)) BETWEEN 1 AND 120
+    UNION SELECT 'visit', r.id, trim(j.value) FROM visits r, json_each('[' || replace(json_quote(replace(replace(replace(replace(replace(replace(replace(replace(r.companions, ',', '、'), '，', '、'), ';', '、'), '；', '、'), '/', '、'), '&', '、'), '＆', '、'), char(10), '、')), '、', '","') || ']') j
+    WHERE r.companions <> '' AND length(trim(j.value)) BETWEEN 1 AND 120;
+CREATE TRIGGER IF NOT EXISTS links_trips_people AFTER INSERT ON things WHEN NEW.kind = 'trip'
+BEGIN
+    INSERT INTO things (kind, row_id, module, label)
+    SELECT 'person', lower(name), 'people', name FROM record_people WHERE kind = 'trip' AND row_id = CAST(NEW.row_id AS INTEGER) ON CONFLICT (kind, row_id) DO NOTHING;
+    INSERT INTO links (from_id, rel, to_id, state, origin)
+    SELECT NEW.id, 'with', t.id, 'confirmed', 'record' FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name)
+    WHERE p.kind = 'trip' AND p.row_id = CAST(NEW.row_id AS INTEGER) ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS links_trips_people_change AFTER UPDATE OF companions ON trips WHEN NEW.companions IS NOT OLD.companions
+BEGIN
+    INSERT INTO things (kind, row_id, module, label)
+    SELECT 'person', lower(name), 'people', name FROM record_people WHERE kind = 'trip' AND row_id = NEW.id ON CONFLICT (kind, row_id) DO NOTHING;
+    DELETE FROM links WHERE rel = 'with' AND origin = 'record' AND from_id = (SELECT id FROM things WHERE kind = 'trip' AND row_id = CAST(NEW.id AS TEXT))
+    AND to_id NOT IN (SELECT t.id FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name) WHERE p.kind = 'trip' AND p.row_id = NEW.id);
+    INSERT INTO links (from_id, rel, to_id, state, origin)
+    SELECT (SELECT id FROM things WHERE kind = 'trip' AND row_id = CAST(NEW.id AS TEXT)), 'with', t.id, 'confirmed', 'record'
+    FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name)
+    WHERE p.kind = 'trip' AND p.row_id = NEW.id ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS links_visits_people AFTER INSERT ON things WHEN NEW.kind = 'visit'
+BEGIN
+    INSERT INTO things (kind, row_id, module, label)
+    SELECT 'person', lower(name), 'people', name FROM record_people WHERE kind = 'visit' AND row_id = CAST(NEW.row_id AS INTEGER) ON CONFLICT (kind, row_id) DO NOTHING;
+    INSERT INTO links (from_id, rel, to_id, state, origin)
+    SELECT NEW.id, 'with', t.id, 'confirmed', 'record' FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name)
+    WHERE p.kind = 'visit' AND p.row_id = CAST(NEW.row_id AS INTEGER) ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS links_visits_people_change AFTER UPDATE OF companions ON visits WHEN NEW.companions IS NOT OLD.companions
+BEGIN
+    INSERT INTO things (kind, row_id, module, label)
+    SELECT 'person', lower(name), 'people', name FROM record_people WHERE kind = 'visit' AND row_id = NEW.id ON CONFLICT (kind, row_id) DO NOTHING;
+    DELETE FROM links WHERE rel = 'with' AND origin = 'record' AND from_id = (SELECT id FROM things WHERE kind = 'visit' AND row_id = CAST(NEW.id AS TEXT))
+    AND to_id NOT IN (SELECT t.id FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name) WHERE p.kind = 'visit' AND p.row_id = NEW.id);
+    INSERT INTO links (from_id, rel, to_id, state, origin)
+    SELECT (SELECT id FROM things WHERE kind = 'visit' AND row_id = CAST(NEW.id AS TEXT)), 'with', t.id, 'confirmed', 'record'
+    FROM record_people p JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name)
+    WHERE p.kind = 'visit' AND p.row_id = NEW.id ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+END;
+-- A person nobody mentions any more, such as a corrected typing mistake, is gone.
+CREATE TRIGGER IF NOT EXISTS links_person_empty AFTER DELETE ON links WHEN OLD.rel = 'with'
+BEGIN
+    DELETE FROM things WHERE id = OLD.to_id AND kind = 'person'
+    AND NOT EXISTS (SELECT 1 FROM links WHERE from_id = OLD.to_id) AND NOT EXISTS (SELECT 1 FROM links WHERE to_id = OLD.to_id);
 END;

@@ -83,41 +83,13 @@ class ClosetAndLinksTests(unittest.TestCase):
         propose("b", "news", "add_note", {"title": "x"})
         self.assertEqual(self.post("/pending", f"/pending/phone/{number + 1}/save", title="x").status_code, 400)
 
-    # 知识图谱
-
-    def test_the_owner_walks_links_and_changes_only_their_own(self):
-        trip = self.thing("折云港周末散步")
-        page = self.web.get(f"/links/{trip}").text
-        for words in ("折云港", "灯贝镇", "林小舟", "整理纸船展的速写", "再远一步", "折云小馆", "连接 周远"):
-            self.assertIn(words, page)
-        self.assertEqual(self.post(f"/links/{trip}", f"/links/{trip}/person", name="周远").status_code, 303)
-        coat = self.thing("折云薄外套")
-        self.assertIn("折云薄外套", self.web.get(f"/links/{trip}?q=外套").text)
-        self.assertEqual(self.post(f"/links/{trip}", f"/links/{trip}/link", to=coat, choice="packed:to").status_code, 303)
-        self.assertEqual(self.post(f"/links/{trip}", f"/links/{trip}/link", to=coat, choice="goes_to:to").status_code, 400)
-        ids = dict(self.sql("SELECT origin, max(id) FROM links WHERE from_id = ? GROUP BY origin", trip))
-        self.assertEqual(self.post(f"/links/{trip}", f"/links/{trip}/unlink", link=ids["owner"]).status_code, 303)
-        self.assertEqual(self.post(f"/links/{trip}", f"/links/{trip}/unlink", link=ids["record"]).status_code, 400)
-        self.assertEqual(self.sql("SELECT count(*) FROM links WHERE id = ?", ids["owner"]), [(0,)])
-
-    def test_people_and_notes_are_kept_here_and_shown_as_text(self):
-        made = self.post("/links", "/links/new", kind="note", label="<b>虚构</b>", note="<script>x</script>")
-        self.assertEqual(made.status_code, 303)
-        path = made.headers["location"].partition("?")[0]
-        page = self.web.get(path).text
-        self.assertNotIn("<script>x", page)
-        self.assertNotIn("<b>虚构", page)
-        self.assertEqual(self.post(path, path + "/edit", label="改名", note="").status_code, 303)
-        self.assertEqual(self.post(path, path + "/delete").status_code, 303)
-        for gone in (path, f"/links/{2**63}"):
-            self.assertEqual(self.web.get(gone).status_code, 404)
-        self.assertEqual(self.post("/links", "/links/new", kind="trip", label="x").status_code, 400)
-        shirt = f"/links/{self.thing('云纹白衬衫')}"
-        self.assertEqual(self.post("/links", shirt + "/delete").status_code, 400)
-
-    def test_search_treats_wildcards_as_text(self):
-        self.assertIn("没有找到", self.web.get("/links?q=%25").text)
-        self.assertIn("折云港散步路线", self.web.get("/links?q=旧车站").text)
+    def test_the_knowledge_map_has_no_page(self):
+        for path in ("/links", f"/links/{self.thing('折云港周末散步')}"):
+            self.assertEqual(self.web.get(path).status_code, 404)
+        for path in ("/", "/travel", "/wardrobe", "/news", "/pending"):
+            page = self.web.get(path).text
+            self.assertNotIn("知识图谱", page)
+            self.assertNotIn('href="/links', page)
 
     # An AI
 
@@ -137,7 +109,7 @@ class ClosetAndLinksTests(unittest.TestCase):
         everything = set(access.READABLE) - {access.HEALTH}
         city = self.ask(everything, "places", "city-1")
         self.assertIn("折云小馆", {item["label"] for item in city})
-        self.assertNotIn("折云港散步路线", {item["label"] for item in city})  # Notes are for the owner only.
+        self.assertLessEqual({"林小舟", "周远"}, {item["label"] for item in self.ask(everything, "travel", trip)})
         self.assertEqual(self.ask(everything, "travel", "x' OR 1=1"), [])
 
     def test_every_number_it_gets_can_be_read_again(self):
@@ -153,7 +125,6 @@ class ClosetAndLinksTests(unittest.TestCase):
                             seen += 1
                             self.assertEqual(len(reader.get(1, link["module"], link["id"])["records"]), 1, link)
             self.assertGreater(seen, 20)
-            self.assertNotIn("喜欢纸船", str(reader.search(1, "people")))
 
 
 if __name__ == "__main__":

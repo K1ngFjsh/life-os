@@ -140,23 +140,28 @@ class LinkTests(Base):
         with self.assertRaisesRegex(repo.LinkError, "来自记录本身"):
             self.do(repo.remove, link)
 
-    def test_people_are_offered_and_linked_only_by_the_owner(self):
-        for title, names in (("一", "林小舟、周远"), ("二", "林小舟")):
-            trip(title, companions=names)
-        one, two = self.thing("trip", "一"), self.thing("trip", "二")
-        offered = lambda number: self.do(lambda conn: repo.unlinked_people(conn, repo.get(conn, number)))
-        self.assertEqual(offered(one), ["林小舟", "周远"])
-        self.assertEqual(self.rows("SELECT count(*) FROM things WHERE kind = 'person'"), [(0,)])
-        for number in (one, two):
-            self.do(repo.link_person, number, "林小舟")
-        self.assertEqual((offered(one), offered(two)), (["周远"], []))
-        self.assertEqual(self.labels(self.thing("person", "林小舟")), {"一", "二"})
-        with self.assertRaises(repo.LinkError):
-            self.do(repo.link_person, one, "没有写的人")
-        with self.assertRaisesRegex(repo.LinkError, "同名"):
-            self.do(repo.add_own, "person", " 林小舟 ")
-        with self.assertRaises(repo.LinkError):
-            self.do(repo.edit_own, one, "行程不能在这里改")
+    def test_people_follow_the_names_written_in_trips_and_visits(self):
+        people = lambda: {row[0] for row in self.rows("SELECT label FROM things WHERE kind = 'person'")}
+        one = trip("一", companions="林小舟、 周远/林小舟")
+        trip("二", companions="林小舟")
+        place = dining.create_restaurant({"name": "虚构云吞面"})["id"]
+        visit = dining.add_visit(place, {"companions": "周远"})
+        self.assertEqual(people(), {"林小舟", "周远"})
+        self.assertEqual(self.labels(self.thing("person", "林小舟")) & {"一", "二"}, {"一", "二"})
+        travel.edit_trip(one, {"companions": "林小州"})  # A typing mistake
+        self.assertEqual(people(), {"林小舟", "周远", "林小州"})
+        travel.edit_trip(one, {"companions": "林小舟"})
+        self.assertEqual(people(), {"林小舟", "周远"})
+        dining.edit_visit(visit, {"companions": None})
+        self.assertEqual(people(), {"林小舟"})
+        dining.edit_visit(visit, {"companions": "周远"})
+        dining.delete_visit(visit)
+        self.assertEqual(people(), {"林小舟"})
+        travel.edit_trip(one, {"companions": 'a"b\\n c、\n林小舟；LIN\\'})  # Quotes and slashes are only text.
+        self.assertEqual(people(), {'a"b\\n c', "林小舟", "LIN\\"})
+        for number in (one, one + 1):
+            travel.delete_trip(number)
+        self.assertEqual(people(), set())
 
     def test_wardrobe_records(self):
         coat = wardrobe.create("garments", {"name": "虚构外套", "category": "outer"})
@@ -197,7 +202,7 @@ class UpgradeTests(Base):
         for name_zh, name_en in ((None, "Hong Kong"), ("香港", None), (None, "Elsewhere")):  # What older versions stored.
             self.rows("INSERT INTO cities (name_zh, name_en, country_iso2) VALUES (?, ?, 'HK')", name_zh, name_en or "")
         for title, city in (("旧行程", 1), ("另一次", 2)):
-            travel.add_stop(trip(title), city)
+            travel.add_stop(trip(title, companions="林小舟、周远"), city)
         dining.add_visit(dining.create_restaurant({"name": "虚构云吞面", "city_id": 2})["id"], {"date": "2026-12-01"})
         with closing(db.get_connection()) as conn:
             conn.execute("PRAGMA user_version = 3")
@@ -207,7 +212,7 @@ class UpgradeTests(Base):
             self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], FORMAT)
             shape = conn.execute("SELECT name, sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
         upgraded = self.rows(RECORD_LINKS)
-        self.assertEqual(len(upgraded), 7)  # three cities in a country, two trips, one restaurant, one visit
+        self.assertEqual(len(upgraded), 11)  # three cities in a country, two trips with two people each, one restaurant, one visit
         # Both spellings count as one place: the trip reaches the restaurant filed under the other one.
         self.assertIn("虚构云吞面", self.labels(self.thing("trip", "旧行程"), 2))
         self.assertEqual(self.rows("SELECT count(*) FROM links WHERE rel = 'same_as'"), [(1,)])

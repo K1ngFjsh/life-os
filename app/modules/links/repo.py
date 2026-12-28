@@ -2,11 +2,7 @@
 from __future__ import annotations
 
 import json
-import re
-from contextlib import closing
-from urllib.parse import quote
 
-from app import db
 from app.places import plain
 
 # These follow from a module's own record, so they change only when that record does.
@@ -26,19 +22,6 @@ MAX_LINKS = 200
 
 class LinkError(ValueError):
     """The change cannot be made. The owner sees the text."""
-
-
-def _like(text: str) -> str:
-    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-
-
-def search(conn, query: str = "", kind: str = "", limit: int = 50) -> list[dict]:
-    return [dict(row) for row in conn.execute("""
-        SELECT t.*, (SELECT count(*) FROM links WHERE from_id = t.id AND state = 'confirmed')
-                  + (SELECT count(*) FROM links WHERE to_id = t.id AND state = 'confirmed') AS links
-        FROM (SELECT * FROM things WHERE (?1 = '' OR kind = ?1) AND (label LIKE ?2 ESCAPE '\\' OR note LIKE ?2 ESCAPE '\\')
-              ORDER BY updated_at DESC, id DESC LIMIT ?3) t
-        ORDER BY t.updated_at DESC, t.id DESC""", (kind, _like(query), limit))]
 
 
 def get(conn, thing_id: int) -> dict | None:
@@ -135,79 +118,13 @@ def remove(conn, link_id: int) -> None:
     conn.execute("DELETE FROM links WHERE id = ?", (link_id,))
 
 
-# People and notes live only here.
-
-def _own(conn, thing_id: int) -> dict:
-    thing = get(conn, thing_id)
-    if thing is None or thing["kind"] not in OWN_KINDS:
-        raise LinkError("只有人物和笔记可以在这里修改。")
-    return thing
-
-
-def _name(conn, kind: str, label: str, own_id: int | None = None) -> str:
-    label = " ".join(label.split())
-    if not 1 <= len(label) <= 120:
-        raise LinkError("请填写 1 至 120 个字符的名称。")
-    if kind == "person" and find_person(conn, label) not in (None, own_id):
-        raise LinkError("已有同名的人物。请加上区别，例如「小林（同事）」。")
-    return label
-
-
-def find_person(conn, name: str) -> int | None:
-    return next((row["id"] for row in conn.execute("SELECT id, label FROM things WHERE kind = 'person' ORDER BY id")
-                 if plain(row["label"]) == plain(name)), None)
-
-
-def add_own(conn, kind: str, label: str, note: str = "") -> int:
-    if kind not in OWN_KINDS:
-        raise LinkError("请选择人物或笔记。")
-    return conn.execute("INSERT INTO things (kind, module, label, note) VALUES (?, ?, ?, ?)",
-                        (kind, OWN_KINDS[kind], _name(conn, kind, label), _note(note))).lastrowid
-
-
-def edit_own(conn, thing_id: int, label: str, note: str = "") -> None:
-    kind = _own(conn, thing_id)["kind"]
-    conn.execute("UPDATE things SET label = ?, note = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?",
-                 (_name(conn, kind, label, thing_id), _note(note), thing_id))
-
-
-def delete_own(conn, thing_id: int) -> None:
-    _own(conn, thing_id)
-    conn.execute("DELETE FROM things WHERE id = ?", (thing_id,))
-
-
-def _note(text: str) -> str | None:
-    text = text.replace("\r\n", "\n").strip()
-    if len(text) > 5000:
-        raise LinkError("内容最多 5000 个字符。")
-    return text or None
-
-
-def unlinked_people(conn, thing: dict) -> list[str]:
-    """Names written in a trip or a visit that are not linked to a person yet. Nothing is stored by looking."""
-    table = {"trip": "trips", "visit": "visits"}.get(thing["kind"])
-    row = conn.execute(f"SELECT companions FROM {table} WHERE id = ?", (thing["row_id"],)).fetchone() if table else None
-    names = [" ".join(name.split()) for name in re.split(r"[,，、;；/&＆\n]", row["companions"] or "")] if row else []
-    linked = {plain(found["label"]) for found in conn.execute(
-        "SELECT t.label FROM links l JOIN things t ON t.id = l.to_id WHERE l.from_id = ? AND l.rel = 'with' AND l.state = 'confirmed'",
-        (thing["id"],))}
-    return [name for name in dict.fromkeys(names) if name and len(name) <= 120 and plain(name) not in linked]
-
-
-def link_person(conn, thing_id: int, name: str) -> None:
-    thing = get(conn, thing_id)
-    if thing is None or name not in unlinked_people(conn, thing):
-        raise LinkError("这条记录里没有这个名字，或者已经连接过了。")
-    add(conn, thing_id, find_person(conn, name) or add_own(conn, "person", name), "with:to")
-
-
 # For an AI
 
 def record_id(thing: dict) -> str | None:
     """The number under which the AI can read this thing with get_record. A visit is read with its restaurant."""
     if thing["kind"] == "visit" or thing["kind"] in TRAITS:
         return None
-    return RECORD_IDS.get(thing["kind"], "{}").format(thing["row_id"]) if thing["row_id"] is not None else str(thing["id"])
+    return str(thing["id"]) if thing["kind"] in OWN_KINDS else RECORD_IDS.get(thing["kind"], "{}").format(thing["row_id"])
 
 
 def by_record(conn, module: str, identifier: str) -> dict | None:
@@ -221,17 +138,3 @@ def by_record(conn, module: str, identifier: str) -> dict | None:
         row = conn.execute("SELECT * FROM things WHERE module = ? AND row_id = ? AND kind <> 'visit' "
                            "AND kind NOT IN (SELECT value FROM json_each(?))", (module, identifier, json.dumps(TRAITS))).fetchone()
     return dict(row) if row else None
-
-
-def owner_page(thing: dict) -> str | None:
-    """Where the owner reads and changes the record itself."""
-    if thing["kind"] in TRAITS:
-        return None
-    if thing["kind"] == "news":
-        return "/news/items/" + quote(thing["row_id"], safe="")
-    return "/" + thing["module"] if thing["module"] in {"travel", "dining", "cellar", "remind", "cards", "wardrobe"} else None
-
-
-def totals() -> tuple[int, int]:
-    with closing(db.get_connection()) as conn:
-        return tuple(conn.execute("SELECT (SELECT count(*) FROM things), (SELECT count(*) FROM links WHERE state = 'confirmed')").fetchone())

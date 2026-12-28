@@ -450,19 +450,3 @@ def set_worn(conn, day: date, garments: list[int], today: date) -> None:
         raise AheadError("有一件衣物已经不在衣柜里了。请重新选择。")
     conn.execute("DELETE FROM worn WHERE day = ?", (day.isoformat(),))
     conn.executemany("INSERT INTO worn (day, garment_id) VALUES (?, ?)", [(day.isoformat(), number) for number in sorted(set(garments))])
-
-
-def together(conn, thing: dict) -> list[dict]:
-    """What usually comes with this thing, counted from the days and visits on record. At least twice."""
-    if thing["kind"] == "garment":
-        counts = worn_with(conn, int(thing["row_id"]))
-        rows = [{"id": row["id"], "label": row["label"], "words": f"一起穿过 {counts[int(row['row_id'])]} 天", "times": counts[int(row["row_id"])]}
-                for row in conn.execute("SELECT id, label, row_id FROM things WHERE kind = 'garment'") if int(row["row_id"]) in counts]
-    elif thing["kind"] == "person":
-        rows = [{**dict(row), "words": f"一起吃过 {row['times']} 次"} for row in conn.execute("""
-            SELECT c.id, c.label, count(DISTINCT w.from_id) AS times FROM links w JOIN links v ON v.from_id = w.from_id AND v.rel = 'visit_of'
-            JOIN links k ON k.from_id = v.to_id AND k.rel = 'trait' JOIN things c ON c.id = k.to_id
-            WHERE w.to_id = ? AND w.rel = 'with' AND w.state = 'confirmed' GROUP BY c.id""", (thing["id"],))]
-    else:
-        return []
-    return sorted((row for row in rows if row["times"] >= 2), key=lambda row: (-row["times"], row["label"]))[:12]

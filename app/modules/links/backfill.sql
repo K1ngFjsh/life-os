@@ -36,3 +36,10 @@ INSERT INTO links (from_id, rel, to_id, state, origin)
            (SELECT id FROM things WHERE kind = 'bottle' AND row_id = CAST(visit_wines.bottle_id AS TEXT)), 'confirmed', 'record'
     FROM visit_wines WHERE visit_wines.bottle_id IS NOT NULL
     ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
+
+INSERT INTO things (kind, row_id, module, label)
+    SELECT 'person', lower(name), 'people', name FROM record_people WHERE true ON CONFLICT (kind, row_id) DO NOTHING;
+INSERT INTO links (from_id, rel, to_id, state, origin)
+    SELECT me.id, 'with', t.id, 'confirmed', 'record' FROM record_people p JOIN things me ON me.kind = p.kind AND me.row_id = CAST(p.row_id AS TEXT)
+    JOIN things t ON t.kind = 'person' AND t.row_id = lower(p.name)
+    WHERE true ON CONFLICT (from_id, rel, to_id) DO UPDATE SET state = 'confirmed', origin = 'record', reason = NULL;
