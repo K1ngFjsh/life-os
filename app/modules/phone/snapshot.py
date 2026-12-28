@@ -14,7 +14,7 @@ from app.text import clean_text
 
 STATES = {"d": "done", "p": "done", "m": "missed", "q": "missed", "t": "today", "f": "later", "c": "cancelled"}
 # What this LIFE-OS can store for the app. The app hides fields and changes of a higher level.
-LEVEL = 2
+LEVEL = 3
 SCAN_FIELDS = ("name", "producer", "vintage", "type", "volume_ml")
 
 
@@ -194,7 +194,9 @@ def news(conn, only=None) -> list[dict]:
 
 def garments(conn, only=None) -> list[dict]:
     return [{**item, "warmth": item["warmth"] and str(item["warmth"]), "for_rain": bool(item["for_rain"])} for item in _rows(conn, """
-        SELECT id, name, category, color, warmth, formality, for_rain, qty, status, place, notes, updated_at FROM garments
+        SELECT id, name, category, color, warmth, formality, for_rain, qty, status, place, notes, updated_at,
+               (SELECT count(*) FROM worn WHERE garment_id = garments.id) AS times,
+               (SELECT max(day) FROM worn WHERE garment_id = garments.id) AS last_worn FROM garments
         WHERE ?1 IS NULL OR id = ?1 ORDER BY category, name COLLATE NOCASE, id""", only)]
 
 
@@ -204,12 +206,50 @@ def belongings(conn, only=None) -> list[dict]:
         WHERE ?1 IS NULL OR id = ?1 ORDER BY kind, name COLLATE NOCASE, id""", only)]
 
 
+def worn(conn, today: date) -> list[dict]:
+    """What was worn on the days that have something, newest first."""
+    days: dict[str, list[int]] = {}
+    for row in conn.execute("SELECT day, garment_id FROM worn WHERE day > ? ORDER BY day DESC, garment_id", ((today - timedelta(days=60)).isoformat(),)):
+        days.setdefault(row["day"], []).append(row["garment_id"])
+    return [{"date": day, "ids": ids} for day, ids in days.items()]
+
+
+def plans(conn, only=None) -> list[dict]:
+    return [{**item, "active": bool(item["active"])} for item in _rows(conn, """
+        SELECT id, name, days, active, note, updated_at FROM fitness_plans
+        WHERE ?1 IS NULL OR id = ?1 ORDER BY active DESC, updated_at DESC, id DESC""", only)]
+
+
+def workouts(conn, only=None) -> list[dict]:
+    return _rows(conn, """
+        SELECT id, day AS date, name, plan_id, sets, minutes, feeling, note, updated_at FROM fitness_workouts
+        WHERE ?1 IS NULL OR id = ?1 ORDER BY day DESC, id DESC LIMIT 400""", only)
+
+
+def own_exercises(conn, only=None) -> list[dict]:
+    return _rows(conn, """
+        SELECT id, name, muscle, equipment, measure, note, updated_at FROM fitness_exercises
+        WHERE ?1 IS NULL OR id = ?1 ORDER BY name COLLATE NOCASE, id""", only)
+
+
+def weights(conn, only=None) -> list[dict]:
+    return _rows(conn, "SELECT id, day AS date, weight_kg FROM fitness_weights WHERE ?1 IS NULL OR id = ?1 ORDER BY day DESC LIMIT 400", only)
+
+
+def counted(conn) -> list[dict]:
+    """Sessions written on the web page, or counted by a device. They have no weights."""
+    return _rows(conn, """
+        SELECT id, day AS date, exercise, reps, unclear_reps, duration_s, source = 'manual' AS manual, source, note FROM training_sessions
+        ORDER BY day DESC, id DESC LIMIT 200""")
+
+
 RECORDS = {
     "cellar.location": locations, "cellar.bottle": bottles, "dining.restaurant": restaurants, "dining.visit": visits,
     "travel.trip": trips, "travel.stop": stops, "travel.wish": wishes,
     "remind.reminder": reminders, "remind.goal": goals, "remind.topic": topics,
     "cards.card": lambda conn, only=None: _cards(only)[0], "signals.day": signal_days, "news.item": news,
     "wardrobe.garment": garments, "wardrobe.belonging": belongings,
+    "training.plan": plans, "training.workout": workouts, "training.exercise": own_exercises, "training.weight": weights,
 }
 
 
@@ -322,7 +362,9 @@ def take(user: str) -> dict:
                 "cards": {"cards": cards, "payments": payments},
                 "signals": {"days": signal_days(conn)},
                 "news": {"items": news(conn)},
-                "wardrobe": wardrobe,
+                "wardrobe": {**wardrobe, "worn": worn(conn, today)},
+                "training": {"plans": plans(conn), "workouts": workouts(conn), "exercises": own_exercises(conn), "weights": weights(conn),
+                             "counted": [{**item, "manual": bool(item["manual"])} for item in counted(conn)]},
             },
             "inbox": _inbox(conn, cellar, dining, wardrobe), "changes": _changes(conn), "approvals": _approvals(conn),
         }

@@ -3451,6 +3451,942 @@
        "required": true
       }
      ]
+    },
+    {
+     "id": "wear",
+     "kind": "mark",
+     "label": {
+      "en": "Worn or not worn",
+      "zh": "穿过或没穿"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Item",
+        "zh": "衣物"
+       },
+       "ref": "wardrobe.garment",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Day",
+        "zh": "哪一天"
+       },
+       "required": true,
+       "past": true
+      },
+      {
+       "key": "worn",
+       "type": "boolean",
+       "label": {
+        "en": "Worn",
+        "zh": "穿了"
+       },
+       "required": true
+      }
+     ]
+    }
+   ],
+   "since": 3
+  },
+  {
+   "id": "training",
+   "label": {
+    "en": "Training",
+    "zh": "训练"
+   },
+   "since": 3,
+   "actions": [
+    {
+     "id": "add_plan",
+     "kind": "add",
+     "label": {
+      "en": "Add training plan",
+      "zh": "添加训练计划"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Name",
+        "zh": "名称"
+       },
+       "max": 80,
+       "required": true
+      },
+      {
+       "key": "days",
+       "type": "longtext",
+       "label": {
+        "en": "Days and exercises",
+        "zh": "每天练什么"
+       },
+       "max": 8000,
+       "format": "days",
+       "required": true
+      },
+      {
+       "key": "active",
+       "type": "boolean",
+       "label": {
+        "en": "Follow this plan now",
+        "zh": "现在就练这个"
+       }
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_plan",
+     "kind": "edit",
+     "label": {
+      "en": "Edit training plan",
+      "zh": "修改训练计划"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.plan",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Name",
+        "zh": "名称"
+       },
+       "max": 80
+      },
+      {
+       "key": "days",
+       "type": "longtext",
+       "label": {
+        "en": "Days and exercises",
+        "zh": "每天练什么"
+       },
+       "max": 8000,
+       "format": "days"
+      },
+      {
+       "key": "active",
+       "type": "boolean",
+       "label": {
+        "en": "Follow this plan now",
+        "zh": "现在就练这个"
+       }
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_plan",
+     "kind": "delete",
+     "label": {
+      "en": "Delete training plan",
+      "zh": "删除训练计划"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.plan",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_workout",
+     "kind": "add",
+     "label": {
+      "en": "Add workout",
+      "zh": "添加训练记录"
+     },
+     "fields": [
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Day",
+        "zh": "日期"
+       },
+       "required": true,
+       "past": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Which day",
+        "zh": "练的哪一天"
+       },
+       "max": 80
+      },
+      {
+       "key": "plan_id",
+       "type": "ref",
+       "label": {
+        "en": "Plan",
+        "zh": "计划"
+       },
+       "ref": "training.plan"
+      },
+      {
+       "key": "sets",
+       "type": "longtext",
+       "label": {
+        "en": "Sets",
+        "zh": "每组记录"
+       },
+       "max": 8000,
+       "format": "sets",
+       "required": true
+      },
+      {
+       "key": "minutes",
+       "type": "integer",
+       "label": {
+        "en": "Minutes",
+        "zh": "用时（分钟）"
+       },
+       "min": 1,
+       "max": 1440
+      },
+      {
+       "key": "feeling",
+       "type": "enum",
+       "label": {
+        "en": "How it felt",
+        "zh": "感觉"
+       },
+       "options": [
+        {
+         "value": "easy",
+         "label": {
+          "en": "Easy",
+          "zh": "轻松"
+         }
+        },
+        {
+         "value": "right",
+         "label": {
+          "en": "About right",
+          "zh": "刚好"
+         }
+        },
+        {
+         "value": "hard",
+         "label": {
+          "en": "Hard",
+          "zh": "吃力"
+         }
+        }
+       ]
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_workout",
+     "kind": "edit",
+     "label": {
+      "en": "Edit workout",
+      "zh": "修改训练记录"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.workout",
+       "required": true
+      },
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Day",
+        "zh": "日期"
+       },
+       "past": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Which day",
+        "zh": "练的哪一天"
+       },
+       "max": 80
+      },
+      {
+       "key": "plan_id",
+       "type": "ref",
+       "label": {
+        "en": "Plan",
+        "zh": "计划"
+       },
+       "ref": "training.plan"
+      },
+      {
+       "key": "sets",
+       "type": "longtext",
+       "label": {
+        "en": "Sets",
+        "zh": "每组记录"
+       },
+       "max": 8000,
+       "format": "sets"
+      },
+      {
+       "key": "minutes",
+       "type": "integer",
+       "label": {
+        "en": "Minutes",
+        "zh": "用时（分钟）"
+       },
+       "min": 1,
+       "max": 1440
+      },
+      {
+       "key": "feeling",
+       "type": "enum",
+       "label": {
+        "en": "How it felt",
+        "zh": "感觉"
+       },
+       "options": [
+        {
+         "value": "easy",
+         "label": {
+          "en": "Easy",
+          "zh": "轻松"
+         }
+        },
+        {
+         "value": "right",
+         "label": {
+          "en": "About right",
+          "zh": "刚好"
+         }
+        },
+        {
+         "value": "hard",
+         "label": {
+          "en": "Hard",
+          "zh": "吃力"
+         }
+        }
+       ]
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_workout",
+     "kind": "delete",
+     "label": {
+      "en": "Delete workout",
+      "zh": "删除训练记录"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.workout",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "add_exercise",
+     "kind": "add",
+     "label": {
+      "en": "Add my own exercise",
+      "zh": "添加自己的动作"
+     },
+     "fields": [
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Name",
+        "zh": "名称"
+       },
+       "max": 80,
+       "required": true
+      },
+      {
+       "key": "muscle",
+       "type": "enum",
+       "label": {
+        "en": "Main muscle",
+        "zh": "主要练哪里"
+       },
+       "options": [
+        {
+         "value": "quads",
+         "label": {
+          "en": "Front thighs",
+          "zh": "大腿前侧"
+         }
+        },
+        {
+         "value": "hamstrings",
+         "label": {
+          "en": "Back thighs",
+          "zh": "大腿后侧"
+         }
+        },
+        {
+         "value": "glutes",
+         "label": {
+          "en": "Glutes",
+          "zh": "臀"
+         }
+        },
+        {
+         "value": "calves",
+         "label": {
+          "en": "Calves",
+          "zh": "小腿"
+         }
+        },
+        {
+         "value": "chest",
+         "label": {
+          "en": "Chest",
+          "zh": "胸"
+         }
+        },
+        {
+         "value": "back",
+         "label": {
+          "en": "Back",
+          "zh": "背"
+         }
+        },
+        {
+         "value": "shoulders",
+         "label": {
+          "en": "Shoulders",
+          "zh": "肩"
+         }
+        },
+        {
+         "value": "biceps",
+         "label": {
+          "en": "Biceps",
+          "zh": "二头"
+         }
+        },
+        {
+         "value": "triceps",
+         "label": {
+          "en": "Triceps",
+          "zh": "三头"
+         }
+        },
+        {
+         "value": "forearms",
+         "label": {
+          "en": "Forearms",
+          "zh": "前臂"
+         }
+        },
+        {
+         "value": "core",
+         "label": {
+          "en": "Core",
+          "zh": "核心"
+         }
+        },
+        {
+         "value": "lower_back",
+         "label": {
+          "en": "Lower back",
+          "zh": "下背"
+         }
+        },
+        {
+         "value": "cardio",
+         "label": {
+          "en": "Cardio",
+          "zh": "有氧"
+         }
+        },
+        {
+         "value": "mobility",
+         "label": {
+          "en": "Stretching",
+          "zh": "拉伸"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "equipment",
+       "type": "enum",
+       "label": {
+        "en": "Equipment",
+        "zh": "器械"
+       },
+       "options": [
+        {
+         "value": "none",
+         "label": {
+          "en": "No equipment",
+          "zh": "徒手"
+         }
+        },
+        {
+         "value": "dumbbell",
+         "label": {
+          "en": "Dumbbell",
+          "zh": "哑铃"
+         }
+        },
+        {
+         "value": "barbell",
+         "label": {
+          "en": "Barbell",
+          "zh": "杠铃"
+         }
+        },
+        {
+         "value": "kettlebell",
+         "label": {
+          "en": "Kettlebell",
+          "zh": "壶铃"
+         }
+        },
+        {
+         "value": "machine",
+         "label": {
+          "en": "Machine",
+          "zh": "器械"
+         }
+        },
+        {
+         "value": "cable",
+         "label": {
+          "en": "Cable",
+          "zh": "绳索"
+         }
+        }
+       ]
+      },
+      {
+       "key": "measure",
+       "type": "enum",
+       "label": {
+        "en": "How to count",
+        "zh": "怎么记"
+       },
+       "options": [
+        {
+         "value": "weight",
+         "label": {
+          "en": "Weight and reps",
+          "zh": "重量和次数"
+         }
+        },
+        {
+         "value": "reps",
+         "label": {
+          "en": "Reps",
+          "zh": "次数"
+         }
+        },
+        {
+         "value": "time",
+         "label": {
+          "en": "Time",
+          "zh": "时间"
+         }
+        },
+        {
+         "value": "distance",
+         "label": {
+          "en": "Distance or minutes",
+          "zh": "距离或分钟"
+         }
+        }
+       ],
+       "required": true
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "edit_exercise",
+     "kind": "edit",
+     "label": {
+      "en": "Edit my own exercise",
+      "zh": "修改自己的动作"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.exercise",
+       "required": true
+      },
+      {
+       "key": "name",
+       "type": "text",
+       "label": {
+        "en": "Name",
+        "zh": "名称"
+       },
+       "max": 80
+      },
+      {
+       "key": "muscle",
+       "type": "enum",
+       "label": {
+        "en": "Main muscle",
+        "zh": "主要练哪里"
+       },
+       "options": [
+        {
+         "value": "quads",
+         "label": {
+          "en": "Front thighs",
+          "zh": "大腿前侧"
+         }
+        },
+        {
+         "value": "hamstrings",
+         "label": {
+          "en": "Back thighs",
+          "zh": "大腿后侧"
+         }
+        },
+        {
+         "value": "glutes",
+         "label": {
+          "en": "Glutes",
+          "zh": "臀"
+         }
+        },
+        {
+         "value": "calves",
+         "label": {
+          "en": "Calves",
+          "zh": "小腿"
+         }
+        },
+        {
+         "value": "chest",
+         "label": {
+          "en": "Chest",
+          "zh": "胸"
+         }
+        },
+        {
+         "value": "back",
+         "label": {
+          "en": "Back",
+          "zh": "背"
+         }
+        },
+        {
+         "value": "shoulders",
+         "label": {
+          "en": "Shoulders",
+          "zh": "肩"
+         }
+        },
+        {
+         "value": "biceps",
+         "label": {
+          "en": "Biceps",
+          "zh": "二头"
+         }
+        },
+        {
+         "value": "triceps",
+         "label": {
+          "en": "Triceps",
+          "zh": "三头"
+         }
+        },
+        {
+         "value": "forearms",
+         "label": {
+          "en": "Forearms",
+          "zh": "前臂"
+         }
+        },
+        {
+         "value": "core",
+         "label": {
+          "en": "Core",
+          "zh": "核心"
+         }
+        },
+        {
+         "value": "lower_back",
+         "label": {
+          "en": "Lower back",
+          "zh": "下背"
+         }
+        },
+        {
+         "value": "cardio",
+         "label": {
+          "en": "Cardio",
+          "zh": "有氧"
+         }
+        },
+        {
+         "value": "mobility",
+         "label": {
+          "en": "Stretching",
+          "zh": "拉伸"
+         }
+        }
+       ]
+      },
+      {
+       "key": "equipment",
+       "type": "enum",
+       "label": {
+        "en": "Equipment",
+        "zh": "器械"
+       },
+       "options": [
+        {
+         "value": "none",
+         "label": {
+          "en": "No equipment",
+          "zh": "徒手"
+         }
+        },
+        {
+         "value": "dumbbell",
+         "label": {
+          "en": "Dumbbell",
+          "zh": "哑铃"
+         }
+        },
+        {
+         "value": "barbell",
+         "label": {
+          "en": "Barbell",
+          "zh": "杠铃"
+         }
+        },
+        {
+         "value": "kettlebell",
+         "label": {
+          "en": "Kettlebell",
+          "zh": "壶铃"
+         }
+        },
+        {
+         "value": "machine",
+         "label": {
+          "en": "Machine",
+          "zh": "器械"
+         }
+        },
+        {
+         "value": "cable",
+         "label": {
+          "en": "Cable",
+          "zh": "绳索"
+         }
+        }
+       ]
+      },
+      {
+       "key": "measure",
+       "type": "enum",
+       "label": {
+        "en": "How to count",
+        "zh": "怎么记"
+       },
+       "options": [
+        {
+         "value": "weight",
+         "label": {
+          "en": "Weight and reps",
+          "zh": "重量和次数"
+         }
+        },
+        {
+         "value": "reps",
+         "label": {
+          "en": "Reps",
+          "zh": "次数"
+         }
+        },
+        {
+         "value": "time",
+         "label": {
+          "en": "Time",
+          "zh": "时间"
+         }
+        },
+        {
+         "value": "distance",
+         "label": {
+          "en": "Distance or minutes",
+          "zh": "距离或分钟"
+         }
+        }
+       ]
+      },
+      {
+       "key": "note",
+       "type": "longtext",
+       "label": {
+        "en": "Notes",
+        "zh": "备注"
+       },
+       "max": 2000
+      }
+     ]
+    },
+    {
+     "id": "delete_exercise",
+     "kind": "delete",
+     "label": {
+      "en": "Delete my own exercise",
+      "zh": "删除自己的动作"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.exercise",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "set_weight",
+     "kind": "mark",
+     "label": {
+      "en": "Record body weight",
+      "zh": "记体重"
+     },
+     "fields": [
+      {
+       "key": "date",
+       "type": "date",
+       "label": {
+        "en": "Day",
+        "zh": "日期"
+       },
+       "required": true,
+       "past": true
+      },
+      {
+       "key": "weight_kg",
+       "type": "number",
+       "label": {
+        "en": "Body weight (kg)",
+        "zh": "体重（kg）"
+       },
+       "min": 20,
+       "max": 400,
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "delete_weight",
+     "kind": "delete",
+     "label": {
+      "en": "Delete body weight",
+      "zh": "删除体重"
+     },
+     "fields": [
+      {
+       "key": "id",
+       "type": "ref",
+       "label": {
+        "en": "Record",
+        "zh": "记录"
+       },
+       "ref": "training.weight",
+       "required": true
+      }
+     ]
     }
    ]
   }

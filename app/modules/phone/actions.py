@@ -8,6 +8,7 @@ from datetime import date
 from app.modules.cards import repo as cards
 from app.modules.cellar import repo as cellar
 from app.modules.dining import repo as dining
+from app.modules.fitness import repo as fitness
 from app.modules.news import repo as news
 from app.modules.phone import snapshot
 from app.modules.phone.checks import Refused, check_args, find
@@ -222,6 +223,24 @@ def _edit_note(conn, args, old, today):
         raise Refused("只能修改自己写的内容，收录的新闻不能改。", "You can edit only your own notes, not collected news.")
 
 
+def _wear(conn, args, old, today):
+    conn.execute("INSERT OR IGNORE INTO worn (day, garment_id) VALUES (?, ?)" if args["worn"] else "DELETE FROM worn WHERE day = ? AND garment_id = ?",
+                 (args["date"], args["id"]))
+
+
+def _fitness(change, table: str):
+    """One change in 训练, with the reason in both languages when it cannot be made."""
+    def run(conn, args, old, today):
+        try:
+            if change is fitness.create:
+                return fitness.create(conn, table, args), None
+            fitness.delete(conn, table, args["id"]) if change is fitness.delete else fitness.edit(conn, table, args["id"], _changes(args))
+        except fitness.FitnessError as error:
+            raise (Refused("还有计划或训练记录在用这个动作，不能删除。", "A plan or a workout still uses this exercise, so it cannot be deleted.") if str(error) == "used" else
+                   Refused("里面有一个动作已不存在，请重新选择。", "One of these exercises no longer exists. Choose another one.")) from None
+    return run
+
+
 def _changes(args: dict) -> dict:
     return {key: value for key, value in args.items() if key != "id"}
 
@@ -278,6 +297,11 @@ HANDLERS = {
     "wardrobe.add_belonging": lambda conn, args, old, today: (wardrobe.create("belongings", args), None),
     "wardrobe.edit_belonging": lambda conn, args, old, today: wardrobe.edit("belongings", args["id"], _changes(args)),
     "wardrobe.delete_belonging": lambda conn, args, old, today: wardrobe.delete("belongings", args["id"]),
+    "wardrobe.wear": _wear,
+    **{f"training.{word}_{name}": _fitness(change, table) for word, change in (("add", fitness.create), ("edit", fitness.edit), ("delete", fitness.delete))
+       for name, table in (("plan", "fitness_plans"), ("workout", "fitness_workouts"), ("exercise", "fitness_exercises"))},
+    "training.set_weight": lambda conn, args, old, today: (fitness.set_weight(conn, args["date"], args["weight_kg"]), None),
+    "training.delete_weight": lambda conn, args, old, today: fitness.delete(conn, "fitness_weights", args["id"]),
 }
 
 

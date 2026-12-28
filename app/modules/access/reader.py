@@ -76,8 +76,18 @@ SOURCES = {
         SELECT id, updated_at, name, producer, vintage, type, volume_ml, position, unsure, status, qty_added
         FROM pending_items""", ("name", "producer", "vintage", "position", "status"), ("unsure",)),
     "training": Source("训练", """
-        SELECT id, created_at AS updated_at, exercise, day, duration_s, reps, unclear_reps, inputs, note
-        FROM training_sessions""", ("exercise", "day", "note"), ("inputs",)),
+        SELECT CAST(id AS TEXT) AS id, created_at AS updated_at, '单个动作' AS kind, exercise, day, duration_s, reps, unclear_reps, inputs,
+               NULL AS sets, NULL AS minutes, NULL AS feeling, NULL AS weight_kg, note FROM training_sessions
+        UNION ALL
+        SELECT 'workout-' || id, updated_at, '训练记录', name, day, NULL, NULL, NULL, NULL, sets, minutes, feeling, NULL, note FROM fitness_workouts
+        UNION ALL
+        SELECT 'plan-' || id, updated_at, CASE active WHEN 1 THEN '正在练的计划' ELSE '计划' END, name, NULL, NULL, NULL, NULL, NULL, days, NULL,
+               NULL, NULL, note FROM fitness_plans
+        UNION ALL
+        SELECT 'exercise-' || id, updated_at, '自己的动作 own-' || id, name, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, note FROM fitness_exercises
+        UNION ALL
+        SELECT 'weight-' || id, updated_at, '体重', NULL, day, NULL, NULL, NULL, NULL, NULL, NULL, NULL, weight_kg, NULL FROM fitness_weights""",
+        ("kind", "exercise", "day", "sets", "note"), ("inputs",)),
     "wardrobe": Source("衣柜", """
         SELECT 'garment-' || id AS id, updated_at, '衣物' AS kind, name, category AS type, color, warmth, formality,
                for_rain, qty, status, place, NULL AS expires_on, NULL AS every_trip, notes FROM garments

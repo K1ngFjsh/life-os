@@ -9,7 +9,7 @@ from app import db
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news",
-           "approvals", "pending", "training", "access", "phone", "wardrobe", "links", "ahead")
+           "approvals", "pending", "training", "access", "phone", "wardrobe", "links", "ahead", "fitness")
 
 
 class SpaceStorageTests(unittest.TestCase):

@@ -81,8 +81,8 @@ def _dashboard(today: date) -> dict:
         waiting = conn.execute("SELECT (SELECT count(*) FROM pending_items WHERE status = 'open') + "
                                "(SELECT count(*) FROM phone_inbox WHERE status = 'open')").fetchone()[0]
         session = conn.execute(
-            "SELECT exercise, day, (SELECT count(*) FROM training_sessions) AS total "
-            "FROM training_sessions ORDER BY day DESC, id DESC LIMIT 1").fetchone()
+            "SELECT title, day, count(*) OVER () AS total FROM (SELECT exercise AS title, day, created_at FROM training_sessions UNION ALL "
+            "SELECT coalesce(name, '训练'), day, created_at FROM fitness_workouts) ORDER BY day DESC, created_at DESC LIMIT 1").fetchone()
         clothes = conn.execute("SELECT coalesce(sum(qty), 0), coalesce(sum(CASE WHEN status <> 'ready' THEN qty END), 0), "
                                "(SELECT count(*) FROM belongings) FROM garments").fetchone()
         closet = {item["page"]: item["title"] for item in ahead_repo.predictions(conn, today, ("trip",))}
@@ -141,7 +141,7 @@ def _dashboard(today: date) -> dict:
         "approvals": Tile(approvals[0], "条", f"最近 {datetime.fromtimestamp(approvals[1] / 1000):%Y-%m-%d %H:%M}"
                           if approvals[0] else "AI 请求的决定会记在这里"),
         "pending": Tile(waiting, "件", "等你点过才保存" if waiting else "没有等你确认的内容", waiting),
-        "training": Tile(session["total"], "次", f"最近：{session['exercise']} · {session['day']}")
+        "training": Tile(session["total"], "次", f"最近：{session['title']} · {session['day']}")
         if session else Tile(0, "次", "还未记录训练"),
         "wardrobe": Tile(clothes[0], "件", f"在洗或借出 {clothes[1]} 件 · 随身物品 {clothes[2]} 样"
                          if clothes[0] or clothes[2] else "记下衣服和出门要带的东西"),

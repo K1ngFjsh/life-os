@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from app.modules.cards.logic import has_long_digit_run
+from app.modules.fitness import logic as fitness
 from app.text import clean_text
 
 CATALOG = json.loads((Path(__file__).parent / "catalog.json").read_text(encoding="utf-8"))
@@ -17,7 +18,7 @@ SOURCES = {"camera", "voice", "typed", "ai", "device"}
 MAX_ID = 2**53 - 1
 MAX_TEXT = 10_000
 # These always hold something, so clearing them would store a default the owner never chose.
-ALWAYS_SET = {"status", "purpose", "remind_days", "for_rain", "every_trip", "priority", "pct"}
+ALWAYS_SET = {"status", "purpose", "remind_days", "for_rain", "every_trip", "priority", "pct", "active"}
 _BAD = object()
 
 
@@ -59,7 +60,9 @@ def _value(field: dict, value, today: date):
             return text.upper() if re.fullmatch(f"[A-Za-z]{{{field['letters']}}}", text) else _BAD
         if field.get("url") and not re.fullmatch(r"https?://[^\s/]+\S*", text, re.IGNORECASE):
             return _BAD
-        return text if 1 <= len(text) <= field.get("max", 120) else _BAD
+        if len(text) > field.get("max", 120) or not text:
+            return _BAD
+        return fitness.tidy(field["format"], text) or _BAD if "format" in field else text
     if kind in {"integer", "number"}:
         if isinstance(value, str):
             plain = re.sub(r"[\s,]", "", value)

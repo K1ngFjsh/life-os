@@ -120,6 +120,12 @@ def _watch(connection, now, timestamp):
         """INSERT INTO training_sessions(source, exercise, day, reps, unclear_reps, note, created_at)
            VALUES ('manual', '深蹲', ?, 24, 2, '虚构练习', ?)""", (now.astimezone().date().isoformat(), timestamp),
     )
+    today = now.astimezone().date()
+    connection.execute("INSERT INTO fitness_plans(name, days, active, created_at, updated_at) VALUES ('纸月全身计划', ?, 1, ?, ?)", (
+        "# 全身 A | mon fri\nsquat 3x8-12 rest 90\nbench_press 3x8-12 rest 90\nplank 3x30-45s rest 60\n"
+        "# 全身 B | wed\nromanian_deadlift 3x8-12 rest 90\nlat_pulldown 3x8-12 rest 90", timestamp, timestamp))
+    connection.execute("INSERT INTO fitness_workouts(day, name, plan_id, sets, minutes, feeling, note, created_at, updated_at) VALUES (?, '全身 A', 1, ?, 48, 'right', '虚构练习', ?, ?)", (
+        (today - timedelta(days=2)).isoformat(), "squat: w20x10 40x10@3 40x10@2 40x9@1\nbench_press: 30x10@2 30x9@1 30x8@1\nplank: 40s 35s 30s", timestamp, timestamp))
 
 
 def _closet_and_links(connection, today, timestamp):

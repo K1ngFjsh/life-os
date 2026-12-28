@@ -518,7 +518,7 @@ class ActionTests(PhoneCase):
         self.do("cards.set_paid", id=card, due_date=due, paid=True)
         self.assertEqual(self.modules["cards"]["payments"][0]["amount_hkd"], 1280.5)
         self.refuse("cards.set_paid", "还款金额", id=card, due_date=due, paid=False, amount_hkd=1)
-        self.assertEqual(self.send("GET", "/snapshot").json()["snapshot"]["level"], 2)
+        self.assertEqual(self.send("GET", "/snapshot").json()["snapshot"]["level"], 3)
 
     def test_the_calendar_reaches_a_year_each_way(self):
         ahead, far = day(100), day(370)
@@ -551,6 +551,56 @@ class ActionTests(PhoneCase):
         self.assertEqual(self.send("GET", f"/trips/{trip}/closet").json()["closet"]["things"][0]["said"], "packed")
         self.assertEqual(self.send("GET", "/advice").json()["advice"], [])
         self.assertEqual(self.web.get(API + "/advice").status_code, 401)
+
+    def test_what_was_worn(self):
+        shirt = self.do("wardrobe.add_garment", name="云纹白衬衫", category="top", qty=1)
+        coat = self.do("wardrobe.add_garment", name="折云薄外套", category="outer", qty=1)
+        for garment, when in ((shirt, day(-1)), (shirt, day(0)), (coat, day(0)), (coat, day(0))):
+            self.do("wardrobe.wear", id=garment, date=when, worn=True)
+        self.assertEqual(self.modules["wardrobe"]["worn"], [{"date": day(0), "ids": [shirt, coat]}, {"date": day(-1), "ids": [shirt]}])
+        found = self.one("wardrobe", "garments", shirt)
+        self.assertEqual((found["times"], found["last_worn"]), (2, day(0)))
+        self.do("wardrobe.wear", id=shirt, date=day(0), worn=False)
+        self.assertEqual(self.one("wardrobe", "garments", shirt)["last_worn"], day(-1))
+        self.refuse("wardrobe.wear", "哪一天", id=shirt, date=day(1), worn=True)
+        self.refuse("wardrobe.wear", "已不存在", 404, id=99, date=day(0), worn=True)
+
+    def test_training(self):
+        own = self.do("training.add_exercise", name="纸船划臂", muscle="back", measure="reps")
+        days = f"# 推 | thu mon\nbench_press 3x8-12 rest 90\n# 拉 | tue\nown-{own} 3x10"
+        first = self.do("training.add_plan", name="三天", days=days, active=True)
+        self.assertEqual(self.modules["training"]["plans"][0]["days"], days.replace("thu mon", "mon thu"))
+        second = self.do("training.add_plan", name="两天", days="# A\nsquat 5x5")
+        self.assertEqual([(plan["id"], plan["active"]) for plan in self.modules["training"]["plans"]], [(first, True), (second, False)])
+        self.do("training.edit_plan", id=second, active=True)  # One plan is followed at a time.
+        self.assertEqual([(plan["id"], plan["active"]) for plan in self.modules["training"]["plans"]], [(second, True), (first, False)])
+        self.refuse("training.edit_plan", "每天练什么", id=second, days="# A\nsquat lots")
+        self.refuse("training.edit_plan", "已不存在", id=second, days="# A\nown-99 3x5")
+
+        done = self.do("training.add_workout", date=day(0), name="拉", plan_id=first, sets=f"own-{own}: 10@2 9\nbench_press: w20x8 40x8", minutes=40, feeling="right")
+        self.assertEqual(self.changes[0]["module"], "training")
+        self.refuse("training.add_workout", "每组记录", date=day(0), sets="bench_press: heavy")
+        self.refuse("training.add_workout", "已不存在", date=day(0), sets="own-99: 5")
+        self.refuse("training.add_workout", "日期", date=day(1), sets="squat: 60x5")
+        self.do("training.edit_workout", id=done, sets=f"own-{own}: 10@2 10")
+        self.assertEqual(self.changes[0]["before"]["minutes"], 40)
+        self.refuse("training.delete_exercise", "还有", id=own)
+        self.web_login()
+        page = self.web.get("/training").text
+        for words in ("两天", "纸船划臂", "10 次、10 次", "40 分钟", "ACSM"):
+            self.assertIn(words, page)
+
+        self.do("training.delete_plan", id=first)
+        self.assertIsNone(self.one("training", "workouts", done)["plan_id"])
+        self.do("training.delete_workout", id=done)
+        self.do("training.delete_exercise", id=own)
+        self.assertGreater(self.do("training.add_exercise", name="另一个动作", muscle="core", measure="time"), own)
+
+        weight = self.do("training.set_weight", date=day(-1), weight_kg=70.4)
+        self.assertEqual(self.do("training.set_weight", date=day(-1), weight_kg=70.2), weight)
+        self.assertEqual(self.modules["training"]["weights"], [{"id": weight, "date": day(-1), "weight_kg": 70.2}])
+        self.do("training.delete_weight", id=weight)
+        self.assertEqual(self.sql("SELECT count(*) FROM links")[0][0], 0)  # Health is never linked.
 
     def test_cards(self):
         due = TODAY + timedelta(days=2)
@@ -973,7 +1023,7 @@ class UpgradeTests(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
 
     def test_older_formats_upgrade_only_in_the_restored_copy(self):
-        for version in (1, 2, 3, 4):
+        for version in (1, 2, 3, 4, 5):
             with self.subTest(version=version):
                 old, saved, new = (self.root / f"{name}-{version}" for name in ("old", "saved", "new"))
                 with patch.object(instances, "MODULES", instances.FORMATS[version]):

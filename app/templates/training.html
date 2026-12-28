@@ -8,8 +8,34 @@
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if fitness.plan %}
+<section aria-labelledby="plan">
+  <h2 class="section-title" id="plan">正在练：{{ fitness.plan.name|visible }}</h2>
+  <div class="catalog-grid">{% for day in fitness.days %}
+    <article class="catalog-card"><div class="record-top"><span>{{ day.when or '轮流练' }}</span></div><h2>{{ day.name|visible }}</h2>
+      {% for item in day['items'] %}<p class="record-stat">{{ item.name|visible }} · {{ item.sets }} 组，每组 {{ item.target }}</p>{% endfor %}</article>
+  {% endfor %}</div>
+</section>
+{% else %}<p class="module-notice">健身计划、动作指导和逐组记录在手机应用的「训练」里。{% if fitness.plans %}现在有 {{ fitness.plans }} 份计划，还没选正在练的。{% endif %}</p>{% endif %}
+{% if fitness.muscles %}
+<section class="ledger" aria-labelledby="muscles">
+  <h2 id="muscles">最近 7 天，每个部位练了几组</h2>
+  <div class="table-wrap"><table><tbody>{% for muscle, sets in fitness.muscles %}<tr><th scope="row">{{ muscle }}</th><td>{{ sets }} 组</td><td><progress max="{{ fitness.goal }}" value="{{ sets }}">{{ sets }}</progress></td></tr>{% endfor %}</tbody></table></div>
+  <p class="muted">热身不算。横条满格是 {{ fitness.goal }} 组，来自 <a href="https://acsm.org/resistance-training-guidelines-update-2026/">ACSM 2026 年指南</a>里增肌的每周建议。这不是医疗建议。</p>
+</section>
+{% endif %}
+{% if fitness.workouts %}
+<section class="ledger" aria-labelledby="workouts">
+  <h2 id="workouts">练了什么</h2>
+  <div class="table-wrap"><table><thead><tr><th>日期</th><th>哪一天</th><th>每组</th><th>用时</th><th>感觉</th><th>备注</th></tr></thead><tbody>
+  {% for row in fitness.workouts %}<tr><td>{{ row.day }}</td><th scope="row">{{ (row.name or '训练')|visible }}</th><td>{% for name, sets in row.lines %}{{ name|visible }}：{{ sets }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+    <td>{% if row.minutes %}{{ row.minutes }} 分钟{% endif %}</td><td>{{ row.feeling or '' }}</td><td>{{ (row.note or '')|visible }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if fitness.weight %}<p class="muted">最近一次体重：{{ fitness.weight.weight_kg|round(1) }} kg（{{ fitness.weight.day }}）。</p>{% endif %}
+</section>
+{% endif %}
 <section class="ledger" aria-labelledby="sessions">
-  <h2 id="sessions">训练记录</h2>
+  <h2 id="sessions">单个动作的记录</h2>
   {% if rows %}
   <div class="table-wrap"><table><thead><tr><th>日期</th><th>动作</th><th>次数</th><th>看不清</th><th>数据来源</th><th>备注</th></tr></thead><tbody>
   {% for row in rows %}<tr><td>{{ row.day }}</td><th scope="row">{{ row.exercise|visible }}</th><td>{{ row.reps }}</td>
