@@ -19,6 +19,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import old_format
+from app.modules.dining.repo import michelin_of
 from app import accounts, backup, db, instance as instances, vault
 from app.engine import sqlite3
 from app.instance import InstanceError, open_instance
@@ -524,7 +525,27 @@ class ActionTests(PhoneCase):
         self.do("cards.set_paid", id=card, due_date=due, paid=True)
         self.assertEqual(self.modules["cards"]["payments"][0]["amount_hkd"], 1280.5)
         self.refuse("cards.set_paid", "还款金额", id=card, due_date=due, paid=False, amount_hkd=1)
-        self.assertEqual(self.send("GET", "/snapshot").json()["snapshot"]["level"], 3)
+        self.assertEqual(self.send("GET", "/snapshot").json()["snapshot"]["level"], 4)
+
+    def test_a_restaurant_has_a_type_and_what_michelin_says(self):
+        def place():
+            return next(one for one in self.modules["dining"]["restaurants"] if one["name"] == "两轮月亮")
+
+        self.do("dining.add_restaurant", name="两轮月亮", cuisine="季节菜", kind="正餐", michelin="2")
+        self.assertEqual((place()["kind"], place()["michelin"]), ("正餐", "2"))
+        self.do("dining.edit_restaurant", id=place()["id"], michelin="bib")
+        self.assertEqual((place()["kind"], place()["michelin"], len(place()["awards"])), ("正餐", "bib", 1))
+        self.do("dining.edit_restaurant", id=place()["id"], cuisine="粤菜")
+        self.assertEqual(place()["michelin"], "bib")
+        self.do("dining.edit_restaurant", id=place()["id"], michelin=None, kind=None)
+        self.assertEqual((place()["kind"], place()["michelin"], place()["awards"]), (None, None, []))
+
+    def test_michelin_is_read_in_the_ways_people_write_it(self):
+        for value, wanted in (("3 stars", "3"), ("★★", "2"), ("一星", "1"), ("Bib Gourmand", "bib"), ("必比登推介", "bib"),
+                              ("入选", "selected"), (None, "selected"), ("Plate 2019", "selected")):
+            awards = [{"guide": "Repsol", "value": "3"}, {"guide": "米其林", "value": value}]
+            self.assertEqual(michelin_of(awards), wanted, value)
+        self.assertIsNone(michelin_of([{"guide": "黑珍珠", "value": "3"}]))
 
     def test_the_calendar_reaches_a_year_each_way(self):
         ahead, far = day(100), day(370)

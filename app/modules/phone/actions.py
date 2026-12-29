@@ -69,6 +69,16 @@ def _location(conn, args, old, today):
         raise Refused("这个仓位已经存在。", "A rack with this name already exists. Choose another name.") from None
 
 
+def _restaurant(conn, args, old, today):
+    details = {key: value for key, value in _changes(args).items() if key != "michelin"}
+    if old:
+        dining.edit_restaurant(args["id"], details)
+    number = args["id"] if old else dining.create_restaurant(details)["id"]
+    if "michelin" in args:
+        dining.set_michelin(number, args["michelin"])
+    return number, old
+
+
 def _add_visit(conn, args, old, today):
     details = {key: value for key, value in args.items() if key in dining.VISIT_FIELDS}
     place = args.get("restaurant_id")
@@ -264,8 +274,7 @@ HANDLERS = {
     "cellar.delete_bottle": lambda conn, args, old, today: cellar.delete_bottle(args["id"]) and None,
     "cellar.add_location": _location,
     "cellar.edit_location": _location,
-    "dining.add_restaurant": lambda conn, args, old, today: (dining.create_restaurant(args)["id"], None),
-    "dining.edit_restaurant": lambda conn, args, old, today: dining.edit_restaurant(args["id"], _changes(args)),
+    "dining.add_restaurant": _restaurant, "dining.edit_restaurant": _restaurant,
     "dining.delete_restaurant": lambda conn, args, old, today: dining.delete_restaurant(args["id"]),
     "dining.add_visit": _add_visit,
     "dining.edit_visit": lambda conn, args, old, today: dining.edit_visit(args["id"], _changes(args)),

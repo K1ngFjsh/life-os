@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import closing
 from datetime import date, datetime, timezone
 
@@ -29,6 +30,36 @@ _SELECT_R = (
     "    ORDER BY v.date DESC, v.id DESC LIMIT 1) AS last_rating"
     " FROM restaurants r LEFT JOIN cities c ON c.id = r.city_id"
 )
+
+
+_MICHELIN = re.compile("michelin|米其林", re.I)
+_STARS = {"三": "3", "three": "3", "二": "2", "两": "2", "two": "2", "一": "1", "one": "1"}
+_AWARDS = {"3": "3 stars", "2": "2 stars", "1": "1 star", "bib": "Bib Gourmand", "selected": "Selected"}
+
+
+def michelin_of(awards: list[dict]) -> str | None:
+    """Read what the Michelin guide says from the awards, newest year first. The phone app reads them the same way."""
+    award = next((award for award in awards if _MICHELIN.search(award["guide"])), None)
+    if award is None:
+        return None
+    text = str(award["value"] or "").lower()
+    if re.search("bib|必比登", text):
+        return "bib"
+    drawn = re.search(r"★+|\*+", text)
+    said = re.search(r"(?<!\d)[1-3](?!\d)", text) or re.search("三|three|二|两|two|一|one", text)
+    stars = str(len(drawn[0])) if drawn else _STARS.get(said[0], said[0]) if said else ""
+    return stars if stars in {"1", "2", "3"} else "selected"
+
+
+def set_michelin(rid: int, value: str | None) -> None:
+    """Replace what is written down about Michelin. Other guides stay."""
+    with closing(db.get_connection()) as conn, conn:
+        old = [row["id"] for row in conn.execute("SELECT id, guide FROM guide_awards WHERE restaurant_id = ?", (rid,))
+               if _MICHELIN.search(row["guide"])]
+        conn.executemany("DELETE FROM guide_awards WHERE id = ?", [(award,) for award in old])
+        if value:
+            conn.execute("INSERT INTO guide_awards (restaurant_id, guide, value) VALUES (?, 'Michelin', ?)",
+                         (rid, _AWARDS[value]))
 
 
 def utc_now() -> str:

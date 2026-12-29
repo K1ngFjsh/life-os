@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from app import db
 from app.modules.cards import repo as cards_repo
 from app.modules.cellar.repo import normalize_token, utc_now
+from app.modules.dining.repo import michelin_of
 from app.modules.remind import repo as remind_repo
 from app.modules.remind.logic import parse_weekdays
 from app.modules.travel import repo as travel_repo
@@ -14,7 +15,7 @@ from app.text import clean_text
 
 STATES = {"d": "done", "p": "done", "m": "missed", "q": "missed", "t": "today", "f": "later", "c": "cancelled"}
 # What this LIFE-OS can store for the app. The app hides fields and changes of a higher level.
-LEVEL = 3
+LEVEL = 4
 SCAN_FIELDS = ("name", "producer", "vintage", "type", "volume_ml")
 
 
@@ -51,7 +52,7 @@ def visits(conn, only=None) -> list[dict]:
 
 def restaurants(conn, only=None) -> list[dict]:
     found = _rows(conn, """
-        SELECT r.id, r.name, r.cuisine, r.address, r.description, r.status, r.price_band,
+        SELECT r.id, r.name, r.cuisine, r.address, r.description, r.status, r.kind, r.price_band,
                r.booking_platform, r.booking_url, r.booking_lead_note, coalesce(c.name_zh, c.name_en) AS city,
                r.prior_visits AS visit_count, coalesce(r.updated_at, r.created_at) AS updated_at
         FROM restaurants r LEFT JOIN cities c ON c.id = r.city_id
@@ -69,6 +70,7 @@ def restaurants(conn, only=None) -> list[dict]:
         if place:
             place["visits"].append(visit)
     for place in found:
+        place["michelin"] = michelin_of(place["awards"])
         place["visit_count"] += len(place["visits"])
         place["last_visit"] = place["visits"][0]["date"] if place["visits"] else None
         place["last_rating"] = next((visit["rating"] for visit in place["visits"] if visit["rating"] is not None), None)
