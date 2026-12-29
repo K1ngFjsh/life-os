@@ -49,7 +49,7 @@
       {% endfor %}
     </nav>
     {% if trip or news %}<aside class="highlights" aria-label="最近动态">
-      {% if trip %}<section class="recent-card" data-module="travel"><h2>{{ icon('travel') }}近期行程</h2><a href="/travel">{{ trip.title }}</a><p>{{ trip.start_date }} 至 {{ trip.end_date }}</p></section>{% endif %}
+      {% if trip %}<section class="recent-card" data-module="travel"><h2>{{ icon('travel') }}近期行程</h2><a href="/travel">{{ trip.title }}</a><p>{{ trip.start_date }} 至 {{ trip.end_date }}</p>{% set page = "/wardrobe/trip/" ~ trip.id %}{% if page in closet %}<p><a class="module-link" href="{{ page }}">整理衣柜</a></p>{% endif %}</section>{% endif %}
       {% if news %}<section class="recent-card" data-module="news"><h2>{{ icon('news') }}最近收录</h2><a href="/news/items/{{ news.id|urlencode }}">{{ news.title }}</a><p>{{ news.source }}</p></section>{% endif %}
     </aside>{% endif %}
   </div>

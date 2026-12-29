@@ -8,7 +8,36 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Iterator, Sequence
 
+
+class _Shared(sqlite3.Connection):
+    """A connection lent to several repository functions, so that their writes become one change.
+
+    Each of them opens, commits and closes as usual. Only `transaction()` really does.
+    """
+    path: Path
+    failed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, trace) -> None:
+        self.failed = self.failed or kind is not None
+
+    def execute(self, sql: str, *args) -> sqlite3.Cursor:
+        return self.cursor() if sql in {"BEGIN IMMEDIATE", "COMMIT"} else super().execute(sql, *args)
+
+    def rollback(self) -> None:
+        self.failed = True
+
+    def commit(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 current_db_path: ContextVar[Path | None] = ContextVar("current_db_path", default=None)
+_shared: ContextVar[_Shared | None] = ContextVar("shared_connection", default=None)
 space_photo_prefix: ContextVar[str] = ContextVar("space_photo_prefix", default="")
 
 
@@ -32,9 +61,41 @@ def use_space(path: str | Path, photo_prefix: str = "") -> Iterator[None]:
 
 
 def get_connection() -> sqlite3.Connection:
-    path = db_path()
+    path, shared = db_path(), _shared.get()
+    return shared if shared is not None and shared.path == path else _open(path)
+
+
+@contextmanager
+def transaction(*, read_only: bool = False) -> Iterator[sqlite3.Connection]:
+    """Make every repository call in the block part of one transaction. An error undoes all of them."""
+    if _shared.get() is not None:
+        raise RuntimeError("A transaction is already open.")
+    connection = _open(db_path(), _Shared)
+    connection.path = db_path()
+    token = _shared.set(connection)
+    try:
+        if read_only:
+            connection.execute("PRAGMA query_only = ON")
+        sqlite3.Connection.execute(connection, "BEGIN" if read_only else "BEGIN IMMEDIATE")
+        yield connection
+        if connection.failed:
+            raise RuntimeError("Part of this change failed, so none of it was stored.")
+        sqlite3.Connection.commit(connection)
+    finally:
+        _shared.reset(token)
+        sqlite3.Connection.close(connection)  # Discards whatever was not committed.
+
+
+def update_row(connection: sqlite3.Connection, table: str, row_id: int, values: dict) -> None:
+    """Change the given columns of one row. Table and column names come from the code, never from a request."""
+    if values:
+        connection.execute(f"UPDATE {table} SET {', '.join(name + ' = ?' for name in values)} WHERE id = ?",
+                           (*values.values(), row_id))
+
+
+def _open(path: Path, factory: type[sqlite3.Connection] = sqlite3.Connection) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(path)
+    connection = sqlite3.connect(path, factory=factory)
     try:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA journal_mode = WAL")

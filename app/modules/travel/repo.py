@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 from contextlib import closing
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 
-from app import db
+from app import db, places
 
 TRIP_FIELDS = ("title", "start_date", "end_date", "purpose", "companions", "notes", "cover_photo")
-TRIP_TIMEZONE = timezone(timedelta(hours=8))
 
 
 def utc_now() -> str:
@@ -53,7 +52,7 @@ def create_trip(data: dict) -> int:
            f"VALUES ({', '.join('?' for _ in TRIP_FIELDS)}, ?)")
     with closing(db.get_connection()) as conn, conn:
         cursor = conn.execute(sql, (*(values.get(field) for field in TRIP_FIELDS), utc_now()))
-        _sync_visited(conn, datetime.now(TRIP_TIMEZONE).date())
+        _sync_visited(conn, date.today())
         return int(cursor.lastrowid)
 
 
@@ -69,7 +68,7 @@ def _append_stop(conn, trip_id: int, city_id: int, arrive: str | None, depart: s
         "SELECT ?, ?, ?, ?, COALESCE(MAX(sort), 0) + 1 FROM trip_stops WHERE trip_id = ?",
         (trip_id, city_id, arrive, depart, trip_id),
     )
-    _sync_visited(conn, datetime.now(TRIP_TIMEZONE).date())
+    _sync_visited(conn, date.today())
     return int(cursor.lastrowid)
 
 
@@ -115,19 +114,71 @@ def list_itineraries() -> list[dict]:
     return trips
 
 
-def add_manual_stop(trip_id: int, city: str, country_code: str) -> int:
+def edit_trip(trip_id: int, changes: dict) -> None:
+    """Change only the given fields. A stop without its own date follows the trip, so visited places are refreshed."""
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "trips", trip_id, changes)
+        _sync_visited(conn, date.today())
+
+
+def delete_trip(trip_id: int) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM trips WHERE id = ?", (trip_id,))
+        _sync_visited(conn, date.today())
+
+
+def delete_stop(stop_id: int) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM trip_stops WHERE id = ?", (stop_id,))
+        _sync_visited(conn, date.today())
+
+
+def add_manual_stop(trip_id: int, city: str, country_code: str,
+                    arrive: str | None = None, depart: str | None = None) -> int:
     """Save a hand-entered place and append it to the itinerary atomically."""
     with closing(db.get_connection()) as conn, conn:
         conn.execute(
             "INSERT INTO countries (iso2, name_zh, name_en, continent) VALUES (?, ?, ?, '') "
             "ON CONFLICT(iso2) DO NOTHING", (country_code, country_code, country_code),
         )
-        conn.execute(
-            "INSERT INTO cities (name_en, country_iso2) VALUES (?, ?) "
-            "ON CONFLICT(name_en, country_iso2, admin1) DO NOTHING", (city, country_code),
-        )
-        city_id = conn.execute(
-            "SELECT id FROM cities WHERE name_en = ? AND country_iso2 = ? AND admin1 = ''",
-            (city, country_code),
-        ).fetchone()[0]
-        return _append_stop(conn, trip_id, city_id, None, None)
+        # "hong kong" and "香港" are the city already on record, not a new one.
+        names = places.known(city, country_code)
+        wanted = {"name_zh": names[0] if names else None, "name_en": names[1] if names else city, "country_iso2": country_code}
+        rows = conn.execute("SELECT id, name_en, name_zh, country_iso2 FROM cities WHERE country_iso2 = ? ORDER BY id", (country_code,))
+        city_id = next((row["id"] for row in rows if places.same_city(row, wanted)), None)
+        if city_id is None:
+            city_id = conn.execute("INSERT INTO cities (name_zh, name_en, country_iso2) VALUES (?, ?, ?)",
+                                   (wanted["name_zh"], wanted["name_en"], country_code)).lastrowid
+        return _append_stop(conn, trip_id, city_id, arrive, depart)
+
+
+def parse_months(text: str | None) -> list[int]:
+    """Read '11,12,1' as it was written, without anything that is no month."""
+    parts = (part.strip() for part in (text or "").replace("，", ",").split(","))
+    return [int(part) for part in parts if part.isdecimal() and 1 <= int(part) <= 12]
+
+
+def _wish_columns(values: dict) -> dict:
+    if "best_months" in values:
+        values = {**values, "best_months": ",".join(map(str, values["best_months"] or [])) or None}
+    if "priority" in values:
+        values = {**values, "priority": int(values["priority"])}
+    return values
+
+
+def add_wish(data: dict) -> int:
+    """Add a place or experience to the wish list (心愿清单)."""
+    values = {**_wish_columns(data), "created_at": utc_now()}
+    with closing(db.get_connection()) as conn, conn:
+        return conn.execute(f"INSERT INTO bucket_list ({', '.join(values)}) VALUES ({', '.join('?' * len(values))})",
+                            tuple(values.values())).lastrowid
+
+
+def edit_wish(wish_id: int, changes: dict) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        db.update_row(conn, "bucket_list", wish_id, _wish_columns(changes))
+
+
+def delete_wish(wish_id: int) -> None:
+    with closing(db.get_connection()) as conn, conn:
+        conn.execute("DELETE FROM bucket_list WHERE id = ?", (wish_id,))

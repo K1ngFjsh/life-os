@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 
+from app import db
+from app.modules.ahead import repo as ahead
 from app.modules.cellar import repo
 from app.web import render
 
@@ -52,7 +55,9 @@ def page(request: Request, error: str = "", status: int = 200):
             offset += width
     priced = [row for row in rows if row["qty"] and row["price_hkd"] is not None]
     value = sum(row["qty"] * row["price_hkd"] for row in priced) if priced else None
-    return render(request, "cellar.html", locations=locations, selected=selected,
+    with db.transaction(read_only=True) as conn:
+        advice = ahead.for_page(conn, "cellar", date.today())
+    return render(request, "cellar.html", advice=advice, locations=locations, selected=selected,
                   groups=groups, dimensions=GROUPS, dimension=dimension, segments=segments, wine_types=TYPE_TONES,
                   qty=total, kinds=len({row["match_key"] for row in rows}), value=value,
                   error=error, status_code=status)

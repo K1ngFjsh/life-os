@@ -3,6 +3,8 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from app import db
+from app.modules.ahead import repo as ahead
 from app.modules.remind import repo
 from app.web import render
 
@@ -26,14 +28,20 @@ def _monday(today, offset):
     return today + timedelta(days=7 * offset - today.weekday())
 
 
-@router.get("")
-def index(request: Request):
+def page(request: Request, error: str = "", status: int = 200):
     today = date.today()
     offset = _week(request.query_params.get("week"))
     first = _monday(today, offset)
-    return render(request, "remind.html", days=repo.week_plan(first, today), today=today, offset=offset,
+    with db.transaction(read_only=True) as conn:
+        advice = ahead.for_page(conn, "remind", today)
+    return render(request, "remind.html", advice=advice, days=repo.week_plan(first, today), today=today, offset=offset,
                   first=first, last=first + timedelta(days=6), labels=LABELS,
-                  message=MESSAGES.get(request.query_params.get("notice")))
+                  error=error, message=MESSAGES.get(request.query_params.get("notice")), status_code=status)
+
+
+@router.get("")
+def index(request: Request):
+    return page(request)
 
 
 @router.post("/new")

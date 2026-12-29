@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from contextlib import closing
+from datetime import datetime, timezone
 
 from app import db
 
@@ -56,8 +58,6 @@ def get_item(id):
 
 def create_local_item(title: str, summary: str) -> str:
     """Create an original entry without accessing a feed or a remote publisher."""
-    from contextlib import closing
-    from datetime import datetime, timezone
     from uuid import uuid4
 
     item_id = uuid4().hex
@@ -71,3 +71,22 @@ def create_local_item(title: str, summary: str) -> str:
             (item_id, "local:" + item_id, title, now, now, now, summary),
         )
     return item_id
+
+
+def edit_local_item(item_id: str, changes: dict) -> bool:
+    """Edit an entry written here. A collected article stays as it was published."""
+    with closing(db.get_connection()) as connection, connection:
+        row = connection.execute("SELECT title, summary FROM news_items WHERE id = ? AND source_id LIKE 'local:%'",
+                                 (item_id,)).fetchone()
+        if row is None:
+            return False
+        new = {**dict(row), **changes}
+        connection.execute("UPDATE news_items SET title = ?, summary = ?, updated_at = ? WHERE id = ?",
+                           (new["title"], new["summary"], datetime.now(timezone.utc).isoformat(timespec="seconds"), item_id))
+        return True
+
+
+def delete_item(item_id: str) -> None:
+    with closing(db.get_connection()) as connection, connection:
+        connection.execute("DELETE FROM news_item_keys WHERE item_id = ?", (item_id,))
+        connection.execute("DELETE FROM news_items WHERE id = ?", (item_id,))

@@ -7,6 +7,11 @@
   <a class="button" href="#add-trip">新建行程</a>
 </header>
 {% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{% if popup %}<section class="popup" role="status" aria-labelledby="popup-title" data-module="wardrobe">
+  <h2 id="popup-title">要为「{{ popup.title|visible }}」整理衣柜吗？</h2>
+  <p>{{ popup.why|visible }}</p>
+  <div class="advice-actions"><a class="button" href="{{ popup.page }}">整理衣柜</a><a class="module-link" href="/travel">以后再说</a></div>
+</section>{% endif %}
 <nav class="filter-pills" aria-label="按行程时间筛选">{% for k,label in views.items() %}<a href="/travel?view={{ k }}"{% if k == selected %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 <section class="record-stack" aria-label="行程安排">
   {% for trip in trips %}
@@ -17,6 +22,7 @@
       <p class="muted">{{ trip.start_date }} 至 {{ trip.end_date }}</p>
       {% if trip.stops %}<ol class="stop-sequence">{% for stop in trip.stops %}<li>{{ stop.name_zh or stop.name_en }} · {{ stop.country_iso2 }}</li>{% endfor %}</ol>
       {% else %}<p class="muted">还没有停靠站。</p>{% endif %}
+      <p><a href="/wardrobe/trip/{{ trip.id }}">{{ '整理衣柜' if trip.start_date > today else '记下带了什么、用上了吗' }}</a></p>
       <form class="compact-entry" method="post" action="/travel/trips/{{ trip.id }}/stops">
         {{ csrf_field(request) }}
         <label class="field">城市名称<input name="city" maxlength="120" required></label>
@@ -36,6 +42,7 @@
       <label class="field">出发日期<input type="date" name="start_date" required></label>
       <label class="field">结束日期<input type="date" name="end_date" required></label>
     </div>
+    <label class="field">目的<select name="purpose">{% for key, name in purposes.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
     <button class="button" type="submit">创建行程</button>
   </form>
 </section>

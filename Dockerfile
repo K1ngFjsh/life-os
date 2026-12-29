@@ -6,7 +6,9 @@ RUN python -m pip install --no-cache-dir uv==0.13.7 \
 
 FROM python:3.12-slim
 WORKDIR /srv
-ENV PATH="/srv/.venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PATH="/srv/.venv/bin:${PATH}" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Asia/Hong_Kong
+# Without the zone files TZ is ignored without a word and "today" follows UTC.
+RUN test -f "/usr/share/zoneinfo/$TZ" || (apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*)
 COPY --from=dependencies /srv/.venv ./.venv
 COPY app ./app
 COPY tools/container_entrypoint.py ./

@@ -3,6 +3,7 @@ from datetime import date
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from app.modules.fitness import repo as fitness
 from app.modules.training import repo
 from app.web import render
 
@@ -11,7 +12,7 @@ INPUTS = {"color": "彩色", "depth": "深度", "band": "手环"}
 
 
 def _page(request: Request, error: str = "", status: int = 200):
-    return render(request, "training.html", rows=repo.history(), inputs=INPUTS, today=date.today(), error=error,
+    return render(request, "training.html", rows=repo.history(), fitness=fitness.page(date.today()), inputs=INPUTS, today=date.today(), error=error,
                   message="训练已记录。" if request.query_params.get("notice") == "created" else "", status_code=status)
 
 

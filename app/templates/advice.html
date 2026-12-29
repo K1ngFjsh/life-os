@@ -1,0 +1,29 @@
+{# Advice from the owner's own records, on the page of the module it is about. #}
+{% macro advice_cards(advice, request) %}
+{% if advice.found %}<section class="advice-stack" aria-label="建议">
+  {% for item in advice.found %}
+  <article class="advice-card">
+    <h2>{{ item.title|visible }}</h2>
+    <p>{{ item.why|visible }}</p>
+    <div class="advice-actions">
+      {% if item.rule == 'trip' %}<a class="button" href="{{ item.page }}">整理衣柜</a>{% endif %}
+      <form method="post" action="/advice/answer">{{ csrf_field(request) }}<input type="hidden" name="rule" value="{{ item.rule }}"><input type="hidden" name="thing" value="{{ item.thing_id }}">
+        {% if item.rule == 'trip' %}<button class="small-action" name="answer" value="later">以后再说</button><button class="small-action" name="answer" value="wrong">这次不用</button>
+        {% else %}{% for key, name in advice.answers.items() %}{% if key == 'useful' and item.useful %}<span class="record-status">你说过有用</span>{% else %}<button class="small-action" name="answer" value="{{ key }}">{{ name }}</button>{% endif %}{% endfor %}{% endif %}</form>
+    </div>
+    {% if item.rule != 'trip' %}<details class="optional-fields"><summary>用了哪些记录</summary>
+      <ul>{% for line in item.records %}<li>{{ line|visible }}</li>{% endfor %}</ul>
+      <p class="muted">用以前的记录试过：藏起后面 {{ item.check.total }} 次来猜，猜对 {{ item.check.right }} 次。简单的猜法对 {{ item.check.simple }} 次。</p>
+    </details>{% endif %}
+  </article>
+  {% endfor %}
+</section>{% endif %}
+{% endmacro %}
+{% macro advice_settings(advice, request) %}
+<details class="optional-fields advice-settings"><summary>「{{ advice.name }}」的建议{{ '已关闭' if advice.off }}</summary>
+  <form method="post" action="/advice/{{ 'on' if advice.off else 'off' }}">{{ csrf_field(request) }}<input type="hidden" name="rule" value="{{ advice.rule }}"><button class="small-action" type="submit">{{ '打开' if advice.off else '不再提这类建议' }}</button></form>
+  {% if advice.stopped %}<ul class="advice-list">{% for item in advice.stopped %}<li><span>你说过不用：{{ item.title|visible }}</span>
+    <form method="post" action="/advice/undo">{{ csrf_field(request) }}<input type="hidden" name="rule" value="{{ item.rule }}"><input type="hidden" name="thing" value="{{ item.thing_id }}"><button class="small-action" type="submit" aria-label="重新考虑{{ item.title|visible }}">重新考虑</button></form></li>{% endfor %}</ul>{% endif %}
+  <p class="muted">建议从你自己的记录里现算，不会替你买、改或寄任何东西。</p>
+</details>
+{% endmacro %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "advice.html" import advice_cards, advice_settings %}
 {% block head %}<link rel="stylesheet" href="/static/modules.css">{% endblock %}
 {% block title %}提醒{% endblock %}
 {% block content %}
@@ -7,6 +8,8 @@
   <a class="button" href="#new-remind">新建每日提醒</a>
 </header>
 {% if message %}<p role="status" class="module-notice">{{ message }}</p>{% endif %}
+{% if error %}<p role="alert" class="module-notice">{{ error }}</p>{% endif %}
+{{ advice_cards(advice, request) }}
 <section class="planner" aria-labelledby="week-plan">
   <div class="section-heading"><h2 id="week-plan">周计划</h2>
     <nav class="subnav" aria-label="切换周">
@@ -56,4 +59,5 @@
     <button class="button" type="submit">从今天开始</button>
   </form>
 </section>
+{{ advice_settings(advice, request) }}
 {% endblock %}

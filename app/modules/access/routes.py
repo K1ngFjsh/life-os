@@ -10,19 +10,22 @@ from starlette.concurrency import run_in_threadpool
 from app.modules.access import reader, repo
 from app.modules.approvals import repo as approvals
 from app.modules.pending import repo as pending
+from app.modules.phone import repo as phone
 from app.modules.training import repo as training
 from app.web import render
 
 router = APIRouter()
-MESSAGES = {"saved": "授权已更新，马上生效。", "revoked": "钥匙已收回，下一次查询就会失败。"}
+MESSAGES = {"saved": "授权已更新，马上生效。", "revoked": "钥匙已收回，下一次查询就会失败。",
+            "signed_out": "已退出那台手机。它下一次连接就要重新登录。"}
 MAX_ENTRY_BYTES = 64 * 1024
 
 
 def _page(request: Request, error: str = "", status: int = 200, token: str = "", kind: str = ""):
-    return render(request, "access.html", keys=repo.listing(), token=token, token_kind=kind, health=repo.HEALTH,
+    instance = request.app.state.instance
+    return render(request, "access.html", phones=phone.sessions() if instance.mode == "private" else None, keys=repo.listing(), token=token, token_kind=kind, health=repo.HEALTH, suggest=repo.SUGGEST,
                   readable=repo.READABLE, writable=repo.WRITABLE, error=error, status_code=status,
                   labels={name: source.label for name, source in reader.SOURCES.items()},
-                  address=request.app.state.instance.url, message=MESSAGES.get(request.query_params.get("notice")))
+                  address=instance.url, message=MESSAGES.get(request.query_params.get("notice")))
 
 
 @router.get("/access")
@@ -56,6 +59,13 @@ async def update(request: Request, key_id: int):
     except repo.AccessError as error:
         return _page(request, str(error), 400)
     return RedirectResponse("/access?notice=saved", status_code=303)
+
+
+@router.post("/access/phones/{session_id:int}")
+async def sign_out_phone(request: Request, session_id: int):
+    if session_id < 2**63:
+        phone.sign_out(session_id)
+    return RedirectResponse("/access?notice=signed_out", status_code=303)
 
 
 def _store(key: dict, module: str, entry) -> bool:

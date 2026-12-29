@@ -120,6 +120,77 @@ def _watch(connection, now, timestamp):
         """INSERT INTO training_sessions(source, exercise, day, reps, unclear_reps, note, created_at)
            VALUES ('manual', '深蹲', ?, 24, 2, '虚构练习', ?)""", (now.astimezone().date().isoformat(), timestamp),
     )
+    today = now.astimezone().date()
+    connection.execute("INSERT INTO fitness_plans(name, days, active, created_at, updated_at) VALUES ('纸月全身计划', ?, 1, ?, ?)", (
+        "# 全身 A | mon fri\nsquat 3x8-12 rest 90\nbench_press 3x8-12 rest 90\nplank 3x30-45s rest 60\n"
+        "# 全身 B | wed\nromanian_deadlift 3x8-12 rest 90\nlat_pulldown 3x8-12 rest 90", timestamp, timestamp))
+    connection.execute("INSERT INTO fitness_workouts(day, name, plan_id, sets, minutes, feeling, note, created_at, updated_at) VALUES (?, '全身 A', 1, ?, 48, 'right', '虚构练习', ?, ?)", (
+        (today - timedelta(days=2)).isoformat(), "squat: w20x10 40x10@3 40x10@2 40x9@1\nbench_press: 30x10@2 30x9@1 30x8@1\nplank: 40s 35s 30s", timestamp, timestamp))
+
+
+def _closet_and_links(connection, today, timestamp):
+    for garment in [
+        ("云纹白衬衫", "top", "白", 2, "smart", 0, 3, "ready", "左边衣柜"), ("灯贝条纹针织衫", "top", "蓝白", 3, "casual", 0, 1, "ready", "抽屉二"),
+        ("纸月灰长裤", "bottom", "灰", 3, "smart", 0, 2, "ready", "左边衣柜"), ("苇岸帆布裤", "bottom", "卡其", 3, "casual", 0, 1, "laundry", None),
+        ("折云薄外套", "outer", "藏青", 3, "smart", 0, 1, "ready", "门口"), ("雾丘长大衣", "outer", "炭灰", 5, "smart", 0, 1, "lent", None),
+        ("步道皮鞋", "shoes", "棕", 3, "smart", 0, 1, "ready", "鞋柜"), ("纸船折叠伞", "accessory", "黄", None, None, 1, 1, "ready", "门口"),
+    ]:
+        connection.execute(
+            """INSERT INTO garments(name, category, color, warmth, formality, for_rain, qty, status, place, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (*garment, timestamp, timestamp))
+    for name, kind, days, every_trip in [("纸月旅行证", "document", 60, 1), ("手机充电器", "device", None, 1), ("群岛转换插头", "device", None, 0)]:
+        connection.execute(
+            "INSERT INTO belongings(name, kind, expires_on, every_trip, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (name, kind, days and (today + timedelta(days=days)).isoformat(), every_trip, timestamp, timestamp))
+
+    # Records above already have their things and links. These are the ones that need a decision.
+    thing = "(SELECT id FROM things WHERE kind = ? AND label = ?)"
+    connection.execute("UPDATE trips SET companions = '林小舟、周远' WHERE title = '折云港周末散步'")
+    for first, rel, second in [
+        (("news", "折云港举办纸船展"), "about", ("city", "折云港")),
+        (("reminder", "整理纸船展的速写"), "for", ("trip", "折云港周末散步")), (("trip", "苇岸采风手记"), "forgot", ("belonging", "群岛转换插头")),
+    ]:
+        connection.execute(f"INSERT INTO links(from_id, rel, to_id, state, origin) VALUES ({thing}, ?, {thing}, 'confirmed', 'owner')",
+                           (*first, rel, *second))
+
+
+def _history(connection, today, timestamp):
+    """Enough past records for every prediction to have something to go by."""
+    def at(days_ago: int) -> str:
+        return datetime.combine(today - timedelta(days=days_ago), datetime.min.time().replace(hour=12)).astimezone().isoformat(timespec="seconds")
+
+    ids = {row[1]: row[0] for row in connection.execute("SELECT id, name FROM bottles")}
+    # Neither wine has a pace of its own yet. Their shared region does.
+    for days_ago, name in ((37, "苇岸白"), (30, "星砂气泡"), (24, "星砂气泡"), (18, "苇岸白"), (11, "星砂气泡"), (6, "苇岸白")):
+        connection.execute("INSERT INTO stock_log(bottle_id, bottle_name, delta, reason, at) VALUES (?, ?, -1, 'consume', ?)", (ids[name], name, at(days_ago)))
+
+    first = today - timedelta(days=37)
+    chore = connection.execute("INSERT INTO remind_items(title, kind, weekdays, start_date, created_at) VALUES ('给窗台的薄荷换水', 'repeat', ?, ?, ?)",
+                               (str(first.weekday()), first.isoformat(), timestamp)).lastrowid
+    for week, delay in enumerate((2, 3, 2, 0, 2)):
+        planned = first + timedelta(days=7 * week)
+        connection.execute("INSERT INTO remind_events(item_id, occ_date, status, done_on, at) VALUES (?, ?, 'done', ?, ?)",
+                           (chore, planned.isoformat(), planned.isoformat(), at((today - planned).days - delay)))
+
+    harbour = connection.execute("SELECT id FROM cities WHERE name_zh = '折云港'").fetchone()[0]
+    thing = {row[1]: row[0] for row in connection.execute("SELECT id, label FROM things WHERE kind IN ('garment', 'belonging')")}
+    for days_ago, title, said in [
+        (300, "折云港看灯", {"群岛转换插头": "forgot", "折云薄外套": "used", "纸船折叠伞": "unused"}),
+        (220, "折云港访友", {"群岛转换插头": "used", "折云薄外套": "used", "纸船折叠伞": "unused"}),
+        (130, "折云港听潮", {"群岛转换插头": "used", "折云薄外套": "used", "纸船折叠伞": "unused", "云纹白衬衫": "used"}),
+        (60, "折云港收纸船", {"群岛转换插头": "used", "折云薄外套": "used", "纸船折叠伞": "unused", "云纹白衬衫": "used"}),
+    ]:
+        start = today - timedelta(days=days_ago)
+        trip = connection.execute("INSERT INTO trips(title, start_date, end_date, created_at) VALUES (?, ?, ?, ?)",
+                                  (title, start.isoformat(), (start + timedelta(days=1)).isoformat(), timestamp)).lastrowid
+        connection.execute("INSERT INTO trip_stops(trip_id, city_id, arrive, sort) VALUES (?, ?, ?, 1)", (trip, harbour, start.isoformat()))
+        for name, word in said.items():
+            connection.execute("INSERT INTO links(from_id, rel, to_id, state, origin) SELECT id, ?, ?, 'confirmed', 'owner' FROM things "
+                               "WHERE kind = 'trip' AND row_id = CAST(? AS TEXT)", (word, thing[name], trip))
+    garment = {row[1]: row[0] for row in connection.execute("SELECT id, name FROM garments")}
+    for days_ago, names in ((9, ("云纹白衬衫", "纸月灰长裤", "步道皮鞋")), (6, ("云纹白衬衫", "纸月灰长裤", "折云薄外套")), (2, ("灯贝条纹针织衫", "苇岸帆布裤"))):
+        for name in names:
+            connection.execute("INSERT INTO worn(day, garment_id) VALUES (?, ?)", ((today - timedelta(days=days_ago)).isoformat(), garment[name]))
 
 
 def seed_demo(connection: Connection) -> None:
@@ -174,3 +245,5 @@ def seed_demo(connection: Connection) -> None:
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '[]', '[]', '[]', '{}')""",
             (identifier, identifier, "纸月虚构通讯", title, published, timestamp, timestamp, summary),
         )
+    _closet_and_links(connection, today, timestamp)
+    _history(connection, today, timestamp)
