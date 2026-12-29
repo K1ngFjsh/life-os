@@ -6,6 +6,7 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 
 from app import db
+from app.paging import like
 
 STATUSES = ("wish", "visited", "closed", "guide")
 
@@ -114,5 +115,37 @@ def delete_visit(visit_id: int) -> None:
         conn.execute("DELETE FROM visits WHERE id = ?", (visit_id,))
 
 
-def list_restaurants() -> list[dict]:
-    return _rows(_SELECT_R + " ORDER BY r.updated_at DESC, r.id DESC")
+_SEARCHED = ("r.name", "r.name_local", "r.cuisine", "r.address", "c.name_zh", "c.name_en")
+
+
+def counts(conn) -> tuple[int, int]:
+    """Restaurants, and visits to them, the ones from before LIFE-OS included."""
+    total, before = conn.execute("SELECT count(*), coalesce(sum(prior_visits), 0) FROM restaurants").fetchone()
+    return total, before + conn.execute("SELECT count(*) FROM visits").fetchone()[0]
+
+
+def _which(status: str, words: str) -> tuple[str, list]:
+    tests, values = ["1"], []
+    if status:
+        tests.append("r.status = ?")
+        values.append(status)
+    if words:
+        tests.append("(" + " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in _SEARCHED) + ")")
+        values += [like(words)] * len(_SEARCHED)
+    return " AND ".join(tests), values
+
+
+def count(conn, status: str, words: str) -> int:
+    where, values = _which(status, words)
+    joined = " LEFT JOIN cities c ON c.id = r.city_id" if words else ""
+    return conn.execute(f"SELECT count(*) FROM restaurants r{joined} WHERE {where}", values).fetchone()[0]
+
+
+def restaurants(conn, status: str, words: str, limit: int, offset: int) -> list[dict]:
+    """The latest changed first. The visits are counted only for the restaurants of this part."""
+    where, values = _which(status, words)
+    joined = " LEFT JOIN cities c ON c.id = r.city_id" if words else ""
+    order = "ORDER BY r.updated_at DESC, r.id DESC"
+    return [dict(row) for row in conn.execute(
+        f"{_SELECT_R} WHERE r.id IN (SELECT r.id FROM restaurants r{joined} WHERE {where} {order} LIMIT ? OFFSET ?) {order}",
+        (*values, limit, offset))]

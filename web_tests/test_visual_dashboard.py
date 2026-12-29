@@ -2,13 +2,13 @@
 
 from datetime import date
 from pathlib import Path
-from sqlite3 import connect
 from tempfile import TemporaryDirectory
 from contextlib import closing
 import unittest
 
 from fastapi.testclient import TestClient
 
+from app import db
 from app.instance import open_instance
 from app.main import create_app
 
@@ -24,7 +24,7 @@ class VisualDashboardTests(unittest.TestCase):
         second = self.enterContext(TestClient(create_app(other), base_url=other.url))
         name = "云帆练习卡"
         self.assertIn(name, self.client.get("/").text)
-        with closing(connect(self.instance.database)) as connection, connection:
+        with closing(db.connect(self.instance.database)) as connection, connection:
             connection.execute(
                 """INSERT INTO card_payments(card_id, due_date, paid_at)
                    SELECT id, ?, ? FROM cards WHERE name = ?""",
@@ -38,7 +38,7 @@ class VisualDashboardTests(unittest.TestCase):
         self.assertIn("给纸月旅行本画一片叶子", attention(self.client))
 
     def test_cellar_filter_and_group_show_only_inventory_in_the_selected_rack(self):
-        with closing(connect(self.instance.database)) as connection:
+        with closing(db.connect(self.instance.database)) as connection:
             rack = connection.execute("SELECT id FROM cellar_locations WHERE name = ?", ("纸月酒架",)).fetchone()[0]
         for group in ("type", "region", "country", "grape"):
             with self.subTest(group=group):

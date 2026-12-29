@@ -1,11 +1,11 @@
 """知识图谱 keeps itself in step with every module. All records are fictional."""
-import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import db, places
+from app.engine import sqlite3
 from app.instance import APP, FORMAT, FORMAT_3_MODULES, MODULES, module_schemas, upgrade
 from app.modules.dining import repo as dining
 from app.modules.links import repo

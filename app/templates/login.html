@@ -2,6 +2,7 @@
 {% block title %}登录{% endblock %}
 {% block content %}
 <h1>登录</h1>
+{% if locked %}<p>LIFE-OS 启动后是锁上的。登录一次就会解锁，AI 和其他设备也要等到那时才能使用。</p>{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/login">
   {{ csrf_field(request) }}

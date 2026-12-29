@@ -1,5 +1,4 @@
 """Local signal history with original fictional observations."""
-import sqlite3
 import unittest
 from contextlib import closing
 from datetime import date
@@ -7,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import db
+from app.engine import sqlite3
 from app.modules.signals import repo
 
 

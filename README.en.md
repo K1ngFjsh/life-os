@@ -149,6 +149,8 @@ Open the local address printed in the terminal. Your first visit opens the accou
 
 **Operational & Security Notes:**
 
+- After setup the page shows a **recovery key** once. Write it down. If you lose both the password and the recovery key, the data is gone.
+- LIFE-OS is locked after every restart. Sign in once with your password to unlock it. Until then no AI and no phone can read anything.
 - Always point restarts to the same `--data-dir`.
 - Restrict data directory permissions to the deployer and the service account running LIFE-OS.
 - Keep demo and private instance data in separate directories.
@@ -178,7 +180,7 @@ LIFE-OS continues listening only on loopback while Caddy handles HTTPS. For long
 
 ### Backup, Restore & Upgrades
 
-Module records and local account credentials live in `<data-dir>/instance/space.sqlite3`. Once your account is initialized, you can back up to a new (non-existent) target directory whose parent directory already exists:
+Module records and local account credentials live in `<data-dir>/instance/space.sqlite3`, which is encrypted. `keys.json` beside it holds the locked key, and neither file works without the other. The commands ask for your password. The recovery key works too. Once your account is initialized, you can back up to a new (non-existent) target directory whose parent directory already exists:
 
 ```bash
 # Create a backup
@@ -191,7 +193,7 @@ uv run --locked python -m app.backup restore ../life-os-backup-01 ../life-os-res
 uv run --locked python -m app.server serve --data-dir ../life-os-restored --port 8002
 ```
 
-Sign in to the restored instance with your existing account to verify your records. Because backups contain private data and password hashes, protect them with the same filesystem permissions as your live data.
+Sign in to the restored instance with your existing account to verify your records. Backups are encrypted as well and open with the password or recovery key of the time they were made. What encryption does and does not do is explained in [Encryption](docs/encryption.en.md).
 
 **Recommended Upgrade Flow:**
 

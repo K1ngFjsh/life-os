@@ -25,7 +25,7 @@ docker compose exec private cat /data/instance/setup-key.txt
 
 ## 备份、更新和重启
 
-认领后，可将备份写入运行中的容器，再复制到仓库外的安全目录。每次备份请使用新的目录名。复制完成并核实备份文件后再重建容器。
+认领后，可将备份写入运行中的容器，再复制到仓库外的安全目录。每次备份请使用新的目录名。命令会询问你的密码。复制完成并核实备份文件后再重建容器。
 
 ```bash
 docker compose exec private python -m app.backup save /data /tmp/life-os-backup-01
@@ -37,6 +37,8 @@ docker compose cp private:/tmp/life-os-backup-01 ../life-os-backup-01
 ```bash
 docker compose up --build -d --wait private
 ```
+
+每次重启后请打开网页用密码登录一次。数据库是[加密](encryption.md)的，登录之后 AI 和手机才能使用。
 
 如果新版本提示数据来自旧版本，命名卷里的数据不会改动，但服务不会启动。请按下文把备份恢复到新目录，恢复时会自动升级，再用 Python 启动。
 

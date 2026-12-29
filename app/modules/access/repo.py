@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 
 from app import db
+from app.engine import sqlite3
 
 HEALTH = "training"
 READABLE = ("cellar", "dining", "travel", "remind", "cards", "signals", "news", "approvals", "pending", "training",

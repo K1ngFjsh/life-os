@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 import unittest
 from contextlib import closing
 from datetime import date, timedelta
@@ -11,6 +10,8 @@ from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
+import old_format
+from app import db
 from app.instance import open_instance
 from app.main import create_app
 
@@ -21,7 +22,7 @@ class AheadTests(unittest.TestCase):
         self.web = self.enterContext(TestClient(create_app(self.instance), base_url=self.instance.url))
 
     def sql(self, query, *args):
-        with closing(sqlite3.connect(self.instance.database)) as conn, conn:
+        with closing(db.connect(self.instance.database)) as conn, conn:
             return conn.execute(query, args).fetchall()
 
     def post(self, endpoint, page="/wardrobe", **fields):
@@ -68,8 +69,8 @@ class AheadTests(unittest.TestCase):
 
     def test_reading_stores_nothing(self):
         def dump():
-            with closing(sqlite3.connect(self.instance.database)) as conn:
-                return list(conn.iterdump())
+            with closing(db.connect(self.instance.database)) as conn:
+                return old_format.contents(conn)
         before = dump()
         for path in ("/", "/cellar", "/remind", "/pending", f"/wardrobe/trip/{self.trip('折云港周末散步')}?low=12&rain=yes", "/wardrobe"):
             self.assertEqual(self.web.get(path).status_code, 200)
@@ -134,7 +135,7 @@ class AheadTests(unittest.TestCase):
     def test_an_empty_private_instance_stays_quiet(self):
         with TemporaryDirectory() as folder:
             instance = open_instance(Path(folder) / "new", "demo")
-            with closing(sqlite3.connect(instance.database)) as conn, conn:
+            with closing(db.connect(instance.database)) as conn, conn:
                 conn.executescript("PRAGMA foreign_keys = ON; DELETE FROM trips; DELETE FROM stock_log; DELETE FROM remind_items; DELETE FROM garments;")
             with TestClient(create_app(instance), base_url=instance.url) as web:
                 for page in ("/", "/wardrobe", "/cellar", "/remind"):

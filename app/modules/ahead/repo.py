@@ -447,8 +447,8 @@ def set_worn(conn, day: date, garments: list[int], today: date) -> None:
     """Replace what was worn on one day."""
     if day > today:
         raise AheadError("只能记今天或以前穿的。")
-    known = {row["id"] for row in conn.execute("SELECT id FROM garments")}
-    if not set(garments) <= known:
+    known = conn.execute("SELECT count(*) FROM garments WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(garments),)).fetchone()[0]
+    if known < len(set(garments)):
         raise AheadError("有一件衣物已经不在衣柜里了。请重新选择。")
     conn.execute("DELETE FROM worn WHERE day = ?", (day.isoformat(),))
     conn.executemany("INSERT INTO worn (day, garment_id) VALUES (?, ?)", [(day.isoformat(), number) for number in sorted(set(garments))])

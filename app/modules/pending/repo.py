@@ -68,9 +68,11 @@ def _similar(item: dict, bottles: list[dict]) -> list[dict]:
 
 def open_items() -> list[dict]:
     """List undecided scans with stock records that may be the same wine."""
-    _, bottles = cellar.inventory()
     with closing(db.get_connection()) as conn:
         rows = [dict(row) for row in conn.execute("SELECT * FROM pending_items WHERE status = 'open' ORDER BY id")]
+        if not rows:
+            return []  # The whole cellar is only read when there is something to compare with it.
+        _, bottles = cellar.inventory()
         updated = dict(conn.execute("SELECT id, updated_at FROM bottles").fetchall())
     names = [cellar.normalize_token(row["name"]) for row in rows]
     for row, name in zip(rows, names):

@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import math
-import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
 from app import db
+from app.engine import sqlite3
 
 
 @dataclass(frozen=True)
@@ -64,8 +64,7 @@ def history(limit: int = 60) -> list[dict]:
     """Read stored days newest first. An absent database is never created by this query."""
     if type(limit) is not int or limit < 0:
         raise ValueError("History limit must be a nonnegative integer.")
-    uri = db.db_path().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    with closing(db.connect(db.db_path(), mode="ro")) as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute("SELECT * FROM signal_days ORDER BY date DESC LIMIT ?", (limit,))
         return [dict(row) for row in rows]

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from contextlib import closing
 from datetime import datetime, timezone
 
 from app import db
+from app.paging import like
 
 
 def create_location(name: str) -> int:
@@ -230,3 +232,68 @@ def inventory() -> tuple[list[dict], list[dict]]:
             "JOIN cellar_locations l ON l.id = b.location_id ORDER BY l.sort, l.name, b.name, b.id"
         )
         return [dict(row) for row in locations], [dict(row) for row in bottles]
+
+
+DIMENSIONS = ("type", "region", "country", "grape")
+UNSORTED = "未分类"
+_SEARCHED = ("b.name", "b.producer", "b.vintage", "b.type", "b.region", "b.country", "b.grape")
+_ROWS = """b.id, b.name, b.match_key, b.type, b.region, b.country, b.grape, b.producer, b.vintage, b.volume_ml, b.price_hkd, b.qty,
+    l.id AS location_id, l.name AS location"""
+
+
+def _named(column: str) -> str:
+    """A label for grouping. column is one of DIMENSIONS and never comes from outside."""
+    if column not in DIMENSIONS:
+        raise ValueError(column)
+    return f"coalesce(nullif(b.{column}, ''), '{UNSORTED}')"
+
+
+def _which(location_id: int | None, words: str) -> tuple[str, list]:
+    tests, values = ["1"], []
+    if location_id is not None:
+        tests.append("b.location_id = ?")
+        values.append(location_id)
+    if words:
+        tests.append("(" + " OR ".join(f"{column} LIKE ? ESCAPE '\\'" for column in _SEARCHED) + ")")
+        values += [like(words)] * len(_SEARCHED)
+    return " AND ".join(tests), values
+
+
+def locations(conn) -> list[dict]:
+    return [dict(row) for row in conn.execute("SELECT id, name FROM cellar_locations ORDER BY sort, name")]
+
+
+def summary(conn, dimension: str, location_id: int | None, words: str) -> dict:
+    """Everything the page says about all matching bottles, added up inside the database."""
+    where, values = _which(location_id, words)
+    records, kinds, qty, value = conn.execute(
+        "SELECT count(*), count(DISTINCT match_key), coalesce(sum(qty), 0), "
+        f"sum(qty * price_hkd) FILTER (WHERE qty > 0 AND price_hkd IS NOT NULL) FROM bottles b WHERE {where}", values).fetchone()
+
+    def grouped(column: str) -> list[dict]:
+        return [dict(row) for row in conn.execute(
+            f"SELECT {_named(column)} AS label, count(*) AS records, count(DISTINCT match_key) AS kinds, sum(qty) AS qty "
+            f"FROM bottles b WHERE {where} GROUP BY 1 ORDER BY qty DESC, label", values)]
+
+    groups = grouped(dimension)
+    return {"records": records, "kinds": kinds, "qty": qty, "value": value, "groups": groups,
+            "types": groups if dimension == "type" else grouped("type")}
+
+
+def bottles(conn, dimension: str, labels: list[str], location_id: int | None, words: str, *, each: int, offset: int = 0) -> dict[str, list[dict]]:
+    """For every group its bottles in the order of the page, at most `each` of them, after the first `offset`."""
+    where, values = _which(location_id, words)
+    label, section = _named(dimension), "country" if dimension == "region" else "region"
+    rows = conn.execute(f"""
+        WITH placed AS (
+            SELECT b.id, {label} AS label, row_number() OVER (
+                PARTITION BY {label} ORDER BY coalesce(b.{section}, ''), l.sort, l.name, b.name, b.id) AS place
+            FROM bottles b JOIN cellar_locations l ON l.id = b.location_id
+            WHERE {where} AND {label} IN (SELECT value FROM json_each(?)))
+        SELECT p.label, coalesce(b.{section}, '') AS section, {_ROWS}
+        FROM placed p JOIN bottles b ON b.id = p.id JOIN cellar_locations l ON l.id = b.location_id
+        WHERE p.place > ? AND p.place <= ? ORDER BY p.label, p.place""", (*values, json.dumps(labels), offset, offset + each))
+    found: dict[str, list[dict]] = {name: [] for name in labels}
+    for row in rows:
+        found[row["label"]].append(dict(row))
+    return found

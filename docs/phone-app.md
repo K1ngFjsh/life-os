@@ -71,10 +71,14 @@ TZ=Asia/Hong_Kong uv run --locked python -m app.server serve --data-dir ../life-
 
 ```bash
 uv run --locked python -m app.backup save ../life-os-private ../life-os-backup-04
-uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-format-6
-uv run --locked python -m app.server serve --data-dir ../life-os-format-6 --port 8001
+uv run --locked python -m app.backup restore ../life-os-backup-04 ../life-os-encrypted
+uv run --locked python -m app.server serve --data-dir ../life-os-encrypted --port 8001
 ```
 
-格式 1 至 5 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
+格式 1 至 6 都可以直接升级。已有的记录会自动连进[知识图谱](knowledge-map.md)。AI 钥匙和手机登录不会带过来，需要重新发放和登录。
 
-**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开格式 6。
+恢复出来的数据库是加密的。两条命令都会询问你的密码，第一条还会显示一次恢复钥匙，请抄下来。旧目录里的数据没有加密，确认新目录没有问题之后，请自己删除旧目录和旧备份。
+
+请让新目录继续使用原来的地址，手机才会保留还没发出的改动。LIFE-OS 重启之后，手机会要求再登录一次，这次登录同时解锁数据库。
+
+**退回旧版本**：停止服务，换回旧版本的代码，再用原来的目录启动。升级之后新增的内容不在旧目录里，旧版本也打不开加密的数据库。

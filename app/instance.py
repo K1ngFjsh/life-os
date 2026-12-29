@@ -5,14 +5,14 @@ import hashlib
 import os
 import re
 import secrets
-import sqlite3
 import tempfile
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from app import places
+from app import db, places, vault
+from app.engine import ENCRYPTS, sqlite3
 
 APP = Path(__file__).resolve().parent
 FORMAT_1_MODULES = ("cellar", "dining", "travel", "remind", "cards", "signals", "news")
@@ -27,6 +27,9 @@ FORMATS = {1: FORMAT_1_MODULES, 2: FORMAT_2_MODULES, 3: FORMAT_3_MODULES, 4: FOR
            FORMAT: MODULES}
 SQLITE_FILE = "space.sqlite3"
 CLAIM_FILE = "setup-key.txt"
+PLAIN_HEADER = b"SQLite format 3\0"
+OLDER = ("这份数据来自旧版本。请先用 app.backup save 备份，再用 restore 恢复到新目录，"
+         "恢复时会自动升级并加密。原目录不会改动。")
 AUTH_SCHEMA = """
 CREATE TABLE instance_info (
     id INTEGER PRIMARY KEY CHECK(id = 1), mode TEXT NOT NULL, identifier TEXT NOT NULL,
@@ -152,7 +155,8 @@ def _join_cities(conn: sqlite3.Connection) -> None:
 
 
 def _check_storage(storage: Path) -> None:
-    allowed = {SQLITE_FILE, CLAIM_FILE, SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
+    allowed = {SQLITE_FILE, CLAIM_FILE, vault.KEY_FILE, vault.NEW_KEY_FILE, vault.LOCK_FILE,
+               SQLITE_FILE + "-wal", SQLITE_FILE + "-shm", SQLITE_FILE + "-journal"}
     if storage.is_symlink() or storage.is_junction() or not storage.is_dir():
         raise InstanceError("The instance storage directory is invalid.")
     for path in storage.iterdir():
@@ -162,26 +166,32 @@ def _check_storage(storage: Path) -> None:
 
 
 def _initialize(storage: Path, mode: str) -> None:
+    if mode == "private" and not ENCRYPTS:
+        raise InstanceError("缺少加密用的组件 sqlcipher3，不能建立私人实例。请用 uv sync 重新安装。")
     database = storage / SQLITE_FILE
     with database.open("xb"):
         pass
     database.chmod(0o600)
-    with closing(sqlite3.connect(database)) as conn:
+    # A private instance is encrypted from its first byte. The demo holds only made-up records and stays readable.
+    data_key = secrets.token_bytes(32) if mode == "private" else None
+    with closing(db.connect(database, key=data_key)) as conn:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
         ddl = (APP / "core" / "schema.sql").read_text(encoding="utf-8") + "\n" + module_schemas(MODULES)
         claim = secrets.token_urlsafe(32) if mode == "private" else ""
         digest = hashlib.sha256(claim.encode("ascii")).hexdigest() if claim else None
+        keys = vault.new_keys(FORMAT, {"setup": vault.lock(data_key, "setup", claim)}) if claim else None
         with conn:
             conn.executescript("BEGIN IMMEDIATE;\n" + AUTH_SCHEMA + ddl)
             conn.execute(f"PRAGMA application_id = {APPLICATION_ID}")
             conn.execute(f"PRAGMA user_version = {FORMAT}")
             conn.execute("INSERT INTO instance_info VALUES (1, ?, ?, ?, ?)",
-                         (mode, secrets.token_hex(12), secrets.token_bytes(32), digest))
+                         (mode, keys["identifier"] if keys else secrets.token_hex(12), secrets.token_bytes(32), digest))
             if mode == "demo":
                 from app.demo_data import seed_demo
                 seed_demo(conn)
         if claim:
+            vault.write(storage, keys)
             fd = os.open(storage / CLAIM_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w", encoding="ascii") as handle:
                 handle.write(claim + "\n")
@@ -192,15 +202,18 @@ def _open_existing(storage: Path, mode: str, port: int, public_origin: str | Non
     database = storage / SQLITE_FILE
     if not database.is_file():
         raise InstanceError("This directory has no LIFE-OS database.")
+    if mode == "private":
+        return _open_private(storage, database, port, public_origin)
+    if (storage / vault.KEY_FILE).exists():
+        raise InstanceError("This instance belongs to a different mode.")
     # Initialization publishes a closed, checkpointed database. Its identity fields
     # are immutable; inspect only that file before opening it for normal writes.
     try:
-        with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as conn:
+        with closing(db.connect(database, mode="ro&immutable=1")) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             known = conn.execute("PRAGMA application_id").fetchone()[0] == APPLICATION_ID
             if known and version in FORMATS and version != FORMAT:
-                raise InstanceError("这份数据来自旧版本。请先用 app.backup save 备份，再用 restore 恢复到新目录，"
-                                    "恢复时会自动升级。原目录不会改动。")
+                raise InstanceError(OLDER)
             if not known or version != FORMAT:
                 raise InstanceError("Unrecognized database or unsupported instance format.")
             row = conn.execute("SELECT mode, identifier, csrf_key FROM instance_info WHERE id=1").fetchone()
@@ -213,6 +226,39 @@ def _open_existing(storage: Path, mode: str, port: int, public_origin: str | Non
             or not isinstance(row[2], bytes) or len(row[2]) != 32):
         raise InstanceError("Invalid instance identity.")
     return Instance(database, mode, port, row[1], row[2], public_origin)
+
+
+def _open_private(storage: Path, database: Path, port: int, public_origin: str | None) -> Instance:
+    """Open the outside of a private instance. The database stays locked until the owner signs in."""
+    if not (storage / vault.KEY_FILE).exists():
+        with database.open("rb") as handle:
+            plain = handle.read(16) == PLAIN_HEADER
+        if not plain:
+            raise InstanceError("钥匙文件 keys.json 不见了。没有它，数据库打不开。请用备份恢复。")
+        with closing(db.connect(database, mode="ro&immutable=1")) as conn:
+            try:
+                row = conn.execute("SELECT mode FROM instance_info WHERE id=1").fetchone()
+                version = conn.execute("PRAGMA user_version").fetchone()[0]
+            except sqlite3.DatabaseError as error:
+                raise InstanceError("The selected database is not a supported LIFE-OS instance.") from error
+        if row is None or row[0] != "private":
+            raise InstanceError("This instance belongs to a different mode.")
+        if version not in FORMATS:
+            raise InstanceError("Unrecognized database or unsupported instance format.")
+        raise InstanceError(OLDER)
+    try:
+        keys = vault.read(storage)
+    except vault.VaultError as error:
+        raise InstanceError(str(error)) from error
+    if keys["format"] in FORMATS and keys["format"] != FORMAT:
+        raise InstanceError(OLDER)
+    if keys["format"] != FORMAT:
+        raise InstanceError("Unrecognized database or unsupported instance format.")
+    if not ENCRYPTS:
+        raise InstanceError("缺少加密用的组件 sqlcipher3，打不开私人实例。请用 uv sync 重新安装。")
+    db.set_key(database, None)
+    # Forms left open before a restart expire. Whoever wants to send one has to sign in again anyway.
+    return Instance(database, "private", port, keys["identifier"], secrets.token_bytes(32), public_origin)
 
 
 def open_instance(data_dir: str | Path, mode: str, *, port: int = 8000,

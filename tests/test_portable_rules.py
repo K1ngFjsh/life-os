@@ -2,9 +2,9 @@
 from contextlib import closing
 from datetime import date
 from pathlib import Path
-import sqlite3
 import unittest
 
+from app.engine import sqlite3
 from app.modules.cards import logic as cards
 from app.modules.remind import logic as remind
 
