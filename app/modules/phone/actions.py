@@ -70,7 +70,9 @@ def _location(conn, args, old, today):
 
 
 def _restaurant(conn, args, old, today):
-    details = {key: value for key, value in _changes(args).items() if key != "michelin"}
+    details = {key: value for key, value in _changes(args).items() if key not in ("michelin", "city")}
+    if "city" in args:
+        details["city_id"] = dining.city_id(args["city"]) if args["city"] else None
     if old:
         dining.edit_restaurant(args["id"], details)
     number = args["id"] if old else dining.create_restaurant(details)["id"]

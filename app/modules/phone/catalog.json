@@ -521,6 +521,16 @@
        "required": true
       },
       {
+       "key": "city",
+       "type": "text",
+       "label": {
+        "en": "City",
+        "zh": "城市"
+       },
+       "max": 80,
+       "since": 5
+      },
+      {
        "key": "cuisine",
        "type": "text",
        "label": {
@@ -739,6 +749,16 @@
         "zh": "餐厅名称"
        },
        "max": 160
+      },
+      {
+       "key": "city",
+       "type": "text",
+       "label": {
+        "en": "City",
+        "zh": "城市"
+       },
+       "max": 80,
+       "since": 5
       },
       {
        "key": "cuisine",

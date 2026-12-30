@@ -15,7 +15,7 @@ from app.text import clean_text
 
 STATES = {"d": "done", "p": "done", "m": "missed", "q": "missed", "t": "today", "f": "later", "c": "cancelled"}
 # What this LIFE-OS can store for the app. The app hides fields and changes of a higher level.
-LEVEL = 4
+LEVEL = 5
 SCAN_FIELDS = ("name", "producer", "vintage", "type", "volume_ml")
 
 
