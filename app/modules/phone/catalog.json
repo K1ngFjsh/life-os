@@ -521,6 +521,16 @@
        "required": true
       },
       {
+       "key": "city",
+       "type": "text",
+       "label": {
+        "en": "City",
+        "zh": "城市"
+       },
+       "max": 80,
+       "since": 5
+      },
+      {
        "key": "cuisine",
        "type": "text",
        "label": {
@@ -528,6 +538,84 @@
         "zh": "菜系"
        },
        "max": 120
+      },
+      {
+       "key": "kind",
+       "type": "text",
+       "label": {
+        "en": "Type",
+        "zh": "类型"
+       },
+       "max": 60,
+       "suggest": [
+        {
+         "en": "Restaurant",
+         "zh": "正餐"
+        },
+        {
+         "en": "Quick bite",
+         "zh": "小吃快餐"
+        },
+        {
+         "en": "Café, dessert",
+         "zh": "咖啡甜品"
+        },
+        {
+         "en": "Bakery",
+         "zh": "烘焙"
+        },
+        {
+         "en": "Bar",
+         "zh": "酒吧"
+        }
+       ],
+       "since": 4
+      },
+      {
+       "key": "michelin",
+       "type": "enum",
+       "label": {
+        "en": "Michelin",
+        "zh": "米其林"
+       },
+       "options": [
+        {
+         "value": "3",
+         "label": {
+          "en": "Three stars",
+          "zh": "三星"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "Two stars",
+          "zh": "二星"
+         }
+        },
+        {
+         "value": "1",
+         "label": {
+          "en": "One star",
+          "zh": "一星"
+         }
+        },
+        {
+         "value": "bib",
+         "label": {
+          "en": "Bib Gourmand",
+          "zh": "必比登"
+         }
+        },
+        {
+         "value": "selected",
+         "label": {
+          "en": "Selected",
+          "zh": "入选"
+         }
+        }
+       ],
+       "since": 4
       },
       {
        "key": "address",
@@ -663,6 +751,16 @@
        "max": 160
       },
       {
+       "key": "city",
+       "type": "text",
+       "label": {
+        "en": "City",
+        "zh": "城市"
+       },
+       "max": 80,
+       "since": 5
+      },
+      {
        "key": "cuisine",
        "type": "text",
        "label": {
@@ -670,6 +768,84 @@
         "zh": "菜系"
        },
        "max": 120
+      },
+      {
+       "key": "kind",
+       "type": "text",
+       "label": {
+        "en": "Type",
+        "zh": "类型"
+       },
+       "max": 60,
+       "suggest": [
+        {
+         "en": "Restaurant",
+         "zh": "正餐"
+        },
+        {
+         "en": "Quick bite",
+         "zh": "小吃快餐"
+        },
+        {
+         "en": "Café, dessert",
+         "zh": "咖啡甜品"
+        },
+        {
+         "en": "Bakery",
+         "zh": "烘焙"
+        },
+        {
+         "en": "Bar",
+         "zh": "酒吧"
+        }
+       ],
+       "since": 4
+      },
+      {
+       "key": "michelin",
+       "type": "enum",
+       "label": {
+        "en": "Michelin",
+        "zh": "米其林"
+       },
+       "options": [
+        {
+         "value": "3",
+         "label": {
+          "en": "Three stars",
+          "zh": "三星"
+         }
+        },
+        {
+         "value": "2",
+         "label": {
+          "en": "Two stars",
+          "zh": "二星"
+         }
+        },
+        {
+         "value": "1",
+         "label": {
+          "en": "One star",
+          "zh": "一星"
+         }
+        },
+        {
+         "value": "bib",
+         "label": {
+          "en": "Bib Gourmand",
+          "zh": "必比登"
+         }
+        },
+        {
+         "value": "selected",
+         "label": {
+          "en": "Selected",
+          "zh": "入选"
+         }
+        }
+       ],
+       "since": 4
       },
       {
        "key": "address",

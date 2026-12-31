@@ -49,6 +49,11 @@ def known(name: str | None, country: str) -> tuple[str, ...] | None:
     return next((names for names in CITIES.get(country, ()) if plain(name) in map(plain, names)), None)
 
 
+def anywhere(name: str | None) -> tuple[str, tuple[str, ...]] | None:
+    """The same when only the city was written: its country and every way to write it."""
+    return next(((country, names) for country in CITIES if (names := known(name, country))), None)
+
+
 def same_city(first, second) -> bool:
     """Compare two rows of `cities` in one country by all their names."""
     def spellings(row) -> set[str]:
